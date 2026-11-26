@@ -11,3 +11,9 @@ desktop.ini
 # Logs / env
 *.log
 .env
+
+# OSM 下載快取（可用 tools/fetch_osm.py 重新產生）
+tools/osm_raw.json
+tools/osm_poi.json
+__pycache__/
+tools/__pycache__/
