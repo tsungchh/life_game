@@ -2,15 +2,41 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>小姆的威廉斯堡冒險</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1d1a18; overflow: hidden; color: #eee; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-  canvas { display: block; image-rendering: pixelated; }
+  canvas { display: block; image-rendering: pixelated; touch-action: none; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* 手機的觸控按鈕 */
+  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #touch.on { display: block; }
+  .tb { position: absolute; pointer-events: auto; box-sizing: border-box; width: var(--b); height: var(--b); border-radius: 18px;
+        background: rgba(58,34,20,.5); border: 2px solid rgba(255,226,160,.65); color: #fff3d6;
+        font: bold calc(var(--b) * .4) "Microsoft JhengHei", sans-serif; display: flex; align-items: center; justify-content: center;
+        touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .tb.down { background: rgba(255,140,60,.8); }
+  #touch { --b: clamp(46px, 15vmin, 72px); }
+  @media (orientation: portrait) { #touch.on { display: none; } }
+  #dpad { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: 14px; width: calc(var(--b) * 3); height: calc(var(--b) * 3); }
+  #bU { left: var(--b); top: 0; } #bL { left: 0; top: var(--b); } #bR { left: calc(var(--b) * 2); top: var(--b); } #bD { left: var(--b); top: calc(var(--b) * 2); }
+  #bA { right: calc(16px + env(safe-area-inset-right)); bottom: calc(14px + var(--b) * .35); width: calc(var(--b) * 1.35); height: calc(var(--b) * 1.35); border-radius: 50%; font-size: calc(var(--b) * .5); }
+  #bS { right: calc(26px + var(--b) * 1.35 + env(safe-area-inset-right)); bottom: 14px; font-size: calc(var(--b) * .26); }
+  #bF { right: calc(26px + var(--b) * 1.35 + env(safe-area-inset-right)); bottom: calc(24px + var(--b)); font-size: calc(var(--b) * .26); }
+  #bM { right: calc(16px + env(safe-area-inset-right)); bottom: calc(24px + var(--b) * 1.7); font-size: calc(var(--b) * .3); }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="touch">
+  <div id="dpad"><div class="tb" id="bU">▲</div><div class="tb" id="bL">◀</div><div class="tb" id="bR">▶</div><div class="tb" id="bD">▼</div></div>
+  <div class="tb" id="bA">A</div>
+  <div class="tb" id="bS">潛行</div>
+  <div class="tb" id="bF">全螢幕</div>
+  <div class="tb" id="bM">♪</div>
+</div>
 <!-- 由 tools/fetch_osm.py 從 OpenStreetMap 產生 -->
 <script src="map_data.js"></script>
 <script src="scenes_data.js"></script>
@@ -1067,7 +1093,8 @@ const OBJECTIVES = [
   { text: '（阿福）沿 Lorimer St 往南穿越 Metropolitan Ave，找牛牛', at: L.niu },
   { text: '第一章完成！自由探索 Williamsburg 吧' },
 ];
-function say(lines, onDone, dark = false) { dlg = { lines, i: 0, chars: 0, onDone, dark }; }
+const touchText = t => !TOUCH ? t : t.replace(/空白鍵/g, 'A 鍵').replace(/按住 Shift/g, '打開「潛行」').replace(/Shift/g, '潛行鍵');
+function say(lines, onDone, dark = false) { dlg = { lines: lines.map(([w, t]) => [w, touchText(t)]), src: lines, i: 0, chars: 0, onDone, dark }; }
 
 // 小姆的主人（依照片設計）
 const ROGER = { shirt: '#2e3548', check: '#3f4860', inner: '#1c1a1e', pants: '#1f2230', skin: '#e8c29c', hair: '#151112', mid: true, coat: true, pockets: true };
@@ -1216,6 +1243,7 @@ const SEE = 4.5, SEE_SNEAK = 2;
    INPUT
    ========================================================= */
 const keys = {};
+const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
@@ -1224,6 +1252,28 @@ addEventListener('keydown', e => {
   if (!e.repeat && ['Space', 'Enter', 'KeyE'].includes(e.code)) action();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+
+/* ---------- 手機觸控：方向鍵、A 鍵、潛行、全螢幕 ---------- */
+if (TOUCH) document.getElementById('touch').classList.add('on');
+function holdButton(id, code) {
+  const el = document.getElementById(id);
+  const on = e => { e.preventDefault(); audioStart(); keys[code] = true; el.classList.add('down'); try { el.setPointerCapture(e.pointerId); } catch (_) {} };
+  const off = () => { keys[code] = false; el.classList.remove('down'); };
+  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+}
+holdButton('bU', 'ArrowUp'); holdButton('bD', 'ArrowDown'); holdButton('bL', 'ArrowLeft'); holdButton('bR', 'ArrowRight');
+const tap = (id, fn) => document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audioStart(); fn(e.currentTarget); });
+tap('bA', el => { el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 120); action(); });
+tap('bS', el => { keys.ShiftLeft = !keys.ShiftLeft; el.classList.toggle('down', keys.ShiftLeft); });
+tap('bM', () => toggleAudio());
+tap('bF', () => {
+  const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else if (req) Promise.resolve(req.call(d)).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+  else flash('這個瀏覽器不支援全螢幕，可以用「加入主畫面」');
+});
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.getElementById('bF').style.display = 'none';
+cv.addEventListener('pointerdown', () => { audioStart(); if (mode === 'title' || dlg) action(); });   // 點畫面開始、翻下一句
 
 const near = (a, b) => a.s === b.s && Math.abs(a.x - b.x) < 3.2 && Math.abs(a.y - b.y) < 34;
 function nearestInteract() {
@@ -1655,7 +1705,7 @@ function render() {
   const s = cur(), sw = SC_W(s);
   if (title) camX = sw <= BW ? (sw - BW) / 2 : (Math.sin(t * .06) * .5 + .5) * (sw - BW);
   else {
-    const camT = dlg && dlg.lines === INTRO && dlg.i < 5 ? fx(8) : player.x * PX;   // 開場鏡頭對著客廳
+    const camT = dlg && dlg.src === INTRO && dlg.i < 5 ? fx(8) : player.x * PX;   // 開場鏡頭對著客廳
     camX = sw <= BW ? (sw - BW) / 2 : Math.max(0, Math.min(sw - BW, camT - BW / 2));
   }
   G = bctx;
@@ -1677,7 +1727,7 @@ function render() {
   const add = (who, x, y, h, draw) => { ents.push({ y, draw }); if (who) entScreen.push({ who, x: x * PX - camX, y: y - h * depth(y) }); };
   const em = [];   // 頭上的小表情
   const sprite = (x, y, fn) => outlined(x, y, fn);
-  const introOwners = dlg && dlg.lines === INTRO && dlg.i < 5;   // 開場：主人下班回家看影片
+  const introOwners = dlg && dlg.src === INTRO && dlg.i < 5;   // 開場：主人下班回家看影片
   for (const tr of decor(s).trees) add(null, tr.x, CURB - 1, 0, () => drawTree(tr));
   if (s.interior) for (const it of s.items) add(null, 0, it.by, 0, it.draw);
   if (player.s === L.car.s) add(null, L.car.x, ROAD + 7, 0, () => drawCarSide(bctx, Math.round(L.car.x * PX - 15), ROAD + 6, '#f4f4f4'));
@@ -1769,11 +1819,18 @@ function render() {
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(buf, 0, 0, BW * Z, BH * Z);
   vignette();
-  if (title) return renderTitle();
-  renderTalk();
-  renderHints(s);
-  renderHUD(s);
-  if (dlg) renderDialog();
+  // 小螢幕（手機）把介面縮小
+  const U = Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
+  W /= U; H /= U; Z /= U; ctx.save(); ctx.scale(U, U);
+  if (title) renderTitle();
+  else { renderTalk(); renderHints(s); renderHUD(s); if (dlg) renderDialog(); }
+  ctx.restore(); W = sW; H = sH; Z = sZ;
+  if (TOUCH && H > W) {   // 直的拿手機
+    ctx.fillStyle = 'rgba(30,18,10,.88)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff3d6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 48px sans-serif'; ctx.fillText('📱↻', W / 2, H / 2 - 40);
+    ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif'; ctx.fillText('請把手機轉成橫向來玩', W / 2, H / 2 + 20);
+  }
 }
 
 function chip(text, x, y, bg = 'rgba(58,34,20,.85)', fg = '#fff', align = 'center') {
@@ -1805,7 +1862,7 @@ function renderHints(s) {
   const ni = nearestInteract();
   if (ni) {
     const e = entScreen.find(e => e.who === ni.speaker) || { x: ni.x * PX - camX, y: ni.y - 30 };
-    chip(ni.label || '💬 空白鍵', e.x * Z, (e.y - 6) * Z, '#ff5a36');
+    chip(touchText(ni.label || '💬 空白鍵'), e.x * Z, (e.y - 6) * Z, '#ff5a36');
   }
   for (const n of npcs) if (n.show() && n.s === player.s && Math.abs(n.x - player.x) < 8 && n !== ni) {
     const e = entScreen.find(e => e.who === n.speaker);
@@ -1839,7 +1896,7 @@ function renderHUD(s) {
   ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff'; ctx.fillText(`REC  ${timeStr}`, 44, 31);
   ctx.font = '13px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-  ctx.fillStyle = '#fff3d6'; ctx.fillText(s.interior ? `📍 小姆家 2B · ${dlg && dlg.lines === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· 面向${COMPASS[s.face]}`, 22, 56);
+  ctx.fillStyle = '#fff3d6'; ctx.fillText(s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· 面向${COMPASS[s.face]}`, 22, 56);
   ctx.fillStyle = '#ffd27a'; ctx.fillText('目標：' + (s.interior && OBJECTIVES[stage].at && OBJECTIVES[stage].at.s !== HOME.id ? '走到最右邊的大門出門 → ' : '') + OBJECTIVES[stage].text, 22, 80);
 
   if (!s.interior) {
@@ -1861,6 +1918,7 @@ function renderHUD(s) {
   ctx.fillText('N ↑   橘線：Lorimer St / Metropolitan Ave', mx + MMW / 2, my + MMH + 11);
   }
 
+  if (TOUCH) return;   // 手機有觸控按鈕，不顯示鍵盤說明
   ctx.fillStyle = 'rgba(40,24,14,.7)'; ctx.fillRect(0, H - 30, W, 30);
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff3d6'; ctx.font = '14px "Microsoft JhengHei", sans-serif';
   ctx.fillText('←→ 沿街走 · ↑↓ 前後 / 路口轉彎 / 按住↓過馬路 · 空白鍵 對話 · Shift 潛行 · M 聲音', 14, H - 14);
@@ -1922,9 +1980,9 @@ function renderTitle() {
   if (Math.floor(t * 1.6) % 2) {
     ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif';
     ctx.fillStyle = 'rgba(74,42,20,.8)'; ctx.beginPath(); ctx.roundRect(W / 2 - 110, H * .86 - 20, 220, 40, 20); ctx.fill();
-    ctx.fillStyle = '#fff3d6'; ctx.fillText('按空白鍵開始', W / 2, H * .86);
+    ctx.fillStyle = '#fff3d6'; ctx.fillText(TOUCH ? '點一下畫面開始' : '按空白鍵開始', W / 2, H * .86);
   }
-  ctx.fillStyle = 'rgba(255,243,214,.75)'; ctx.font = '12px sans-serif'; ctx.fillText('地圖資料 ' + MD.attribution + '　·　M 開關聲音', W / 2, H - 16);
+  ctx.fillStyle = 'rgba(255,243,214,.75)'; ctx.font = '12px sans-serif'; ctx.fillText('地圖資料 ' + MD.attribution + (TOUCH ? '　·　♪ 開關聲音' : '　·　M 開關聲音'), W / 2, H - 16);
 }
 
 let last = performance.now();
