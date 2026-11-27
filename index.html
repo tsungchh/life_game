@@ -2,14 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" id="vp" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <title>小姆的威廉斯堡冒險</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #f2d9b8; overflow: hidden; color: #3a2414; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  html, body { touch-action: none; overscroll-behavior: none; margin: 0; height: 100%; background: #f2d9b8; overflow: hidden; color: #3a2414; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
   body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; filter: saturate(.88) contrast(.92) brightness(1.05) sepia(.18); }   /* 不透明水彩的色調 */
   #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 60%, rgba(120,80,40,.22) 100%); }
@@ -83,6 +83,20 @@
 </div></div>
 
 <script>
+// 手機：不讓瀏覽器自己縮放網頁（iPhone 會忽略 user-scalable=no），兩指捏合只拿來拉近拉遠遊戲鏡頭
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || e.scale !== undefined && e.scale !== 1) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouchEnd < 350) e.preventDefault(); lastTouchEnd = now; }, { passive: false });   // 連點兩下不放大
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+// 萬一網頁已經被放大了：重新設定 viewport，縮回原本大小
+function resetZoom() {
+  if (window.visualViewport && visualViewport.scale > 1.01) {
+    const m = document.getElementById('vp'), c = m.content;
+    m.content = c.replace('maximum-scale=1', 'maximum-scale=1.01'); setTimeout(() => { m.content = c; }, 50);
+  }
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', resetZoom);
 // 舊手機沒有 roundRect：自己補一個
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
   r = Math.max(0, Math.min(typeof r === 'number' ? r : (r && r[0]) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
@@ -1887,7 +1901,8 @@ addEventListener('wheel', e => { if (started) { e.preventDefault(); zoomBy(Math.
 // 觸控按鈕
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (TOUCH) {
-  Object.assign(document.getElementById('obj').style, { top: '52px', bottom: 'auto' });   // 手機：目標提示放上面，不擋方向鍵
+  Object.assign(document.getElementById('obj').style, { top: '52px', bottom: 'auto' });
+  Object.assign(document.getElementById('dlg').style, { top: '6px', bottom: 'auto', width: 'min(560px, 62vw)', fontSize: '16px', padding: '8px 12px 10px' });   // 手機：對話框放上面，不擋方向鍵和按鈕   // 手機：目標提示放上面，不擋方向鍵
   document.getElementById('keys').innerHTML = '左下的方向鍵：走路（一開始 ▲北 ▼南 ◀西 ▶東）<br>A：說話　　跳：跳上垃圾箱、木箱　　潛行：壓低身子走<br>⟳ ⟲：鏡頭轉 90 度　　＋近 －遠 或兩指捏合：拉近拉遠';
   const hold = (id, code) => {
     const el = document.getElementById(id);
@@ -2147,6 +2162,7 @@ function render() {
     whoEl.textContent = who; whoEl.style.background = SPEAKER_COLOR[who] || '#5a3a28';
     txtEl.textContent = text.slice(0, Math.floor(dlg.chars));
   }
+  infoEl.style.visibility = objEl.style.visibility = TOUCH && dlg ? 'hidden' : 'visible';
   if (frame % 10 === 1) { infoEl.innerHTML = whereText(); mini.style.display = HOME.on || FAC.on ? 'none' : 'block'; drawMini(); }
 }
 // 現在在哪條街、在哪兩個路口之間
