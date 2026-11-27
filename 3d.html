@@ -760,27 +760,27 @@ class Cat3D {
     if (p.blaze) {
       // 小姆：倒三角的臉（上面寬、往下收到尖尖的下巴），深棕色面罩中間一道白色倒 V，細長往上挑的杏眼，大耳朵
       part(H, SPH, p.body, [0, .03, 0], [.18, .16, .225], { outline: 1.07, shadow: true });
-      part(H, SPH, '#ffffff', [.08, -.07, 0], [.11, .08, .115], { outline: 1.06 });
+      part(H, SPH, '#ffffff', [.06, -.06, 0], [.12, .085, .13], { outline: 1.06 });
       const mk = '#7a5238', mkD = '#4e3424';   // 焦糖棕的面罩，靠耳朵、後腦深一點
       part(H, SPH, mkD, [-.07, .07, 0], [.15, .14, .215]);
       for (const z of [.15, -.15]) part(H, SPH, mk, [.02, .06, z], [.14, .1, .08]);                                  // 兩頰外側
       for (const z of [.095, -.095]) part(H, SPH, mk, [.05, .1, z], [.14, .135, .065], { rot: [z > 0 ? -.62 : .62, 0, 0] });   // 從外眼角斜斜收到頭頂中間
       for (const z of [.12, -.12]) part(H, SPH_LO, mkD, [-.02, .13, z], [.1, .06, .08]);
-      part(H, SPH, '#ffffff', [.15, -.07, 0], [.06, .05, .075]);   // 嘴邊
-      part(H, SPH, '#ffffff', [.11, -.125, 0], [.05, .04, .055]);  // 尖下巴
-      part(H, SPH_LO, '#f0a0ae', [.2, -.055, 0], [.017, .013, .02]);
+      for (const z of [.03, -.03]) part(H, SPH, '#ffffff', [.135, -.055, z], [.045, .035, .045]);   // 嘴邊（扁扁的，不要往前凸）
+      part(H, SPH, '#ffffff', [.09, -.11, 0], [.045, .035, .05]);  // 小小的尖下巴
+      part(H, SPH_LO, '#f0a0ae', [.175, -.022, 0], [.018, .014, .024]);   // 鼻子就在眼睛下面
       {   // 白色鬍鬚
         const v = [];
-        for (const z of [1, -1]) for (const [dy, dz] of [[.02, .17], [-.01, .19], [-.04, .17]]) v.push(.17, -.07, .045 * z, .2, -.07 + dy, (.045 + dz) * z);
+        for (const z of [1, -1]) for (const [dy, dz] of [[.02, .17], [-.01, .19], [-.04, .17]]) v.push(.15, -.05, .05 * z, .18, -.05 + dy, (.05 + dz) * z);
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         H.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff' })));
       }
       for (const z of [.088, -.088]) {
-        const E = grp(H, [.19, .072, z]); E.rotation.x = z > 0 ? -.24 : .24; E.rotation.y = z > 0 ? -.15 : .15;
-        part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .036, .066]);   // 眼線
-        part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .03, .06]);
-        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.016 : .016], [.013, .028, .022]);
-        part(E, SPH_LO, '#ffffff', [.025, .012, z > 0 ? -.02 : .02], [.006, .008, .008]);
+        const E = grp(H, [.17, .05, z]); E.scale.setScalar(1.18); E.rotation.x = z > 0 ? -.13 : .13; E.rotation.y = z > 0 ? -.15 : .15;
+        part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .04, .061]);   // 眼線
+        part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .036, .056]);
+        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.012 : .012], [.013, .03, .024]);
+        part(E, SPH_LO, '#ffffff', [.025, .014, z > 0 ? -.02 : .02], [.006, .009, .009]);
         this.eyes.push(E);
       }
       for (const z of [.13, -.13]) {
@@ -1166,7 +1166,8 @@ function update(dt) {
   const yawT = cam.base + cam.off;
   cam.yaw += (yawT - cam.yaw) * Math.min(1, dt * 2.5);
   cam.dist += (cam.distT - cam.dist) * Math.min(1, dt * 6);
-  cam.tx += (player.x - cam.tx) * Math.min(1, dt * 6); cam.ty += (player.y - cam.ty) * Math.min(1, dt * 6); cam.th += (player.h * .6 - cam.th) * Math.min(1, dt * 4);
+  if (!cam.lock) cam.tx += (player.x - cam.tx) * Math.min(1, dt * 6), cam.ty += (player.y - cam.ty) * Math.min(1, dt * 6);
+  cam.th += (player.h * .6 - cam.th) * Math.min(1, dt * 4);
   if (dlg) dlg.chars = Math.min(dlg.lines[dlg.i][1].length, dlg.chars + dt * 40);
   if (toastT > 0 && (toastT -= dt) <= 0) document.getElementById('toast').style.display = 'none';
 }
@@ -1181,13 +1182,13 @@ const visible = (x, y) => Math.hypot(x - cam.tx, y - cam.ty) < 35 + cam.dist * 1
 let frame = 0;
 function render() {
   frame++;
-  const cp = Math.cos(PITCH) * cam.dist, sp = Math.sin(PITCH) * cam.dist;
+  const pt = cam.pitch || PITCH, cp = Math.cos(pt) * cam.dist, sp = Math.sin(pt) * cam.dist;
   // 拉遠時霧和陰影的範圍跟著變大
   scene.fog.near = cam.dist + 35; scene.fog.far = cam.dist * 1.6 + 130;
   const se = Math.round(Math.max(50, cam.dist * 1.5) / 5) * 5, sc = sun.shadow.camera;
   if (sc.right !== se) { sc.left = sc.bottom = -se; sc.right = sc.top = se; sc.updateProjectionMatrix(); }
-  camera.position.set(cam.tx + Math.sin(cam.yaw) * cp, cam.th + sp, cam.ty + Math.cos(cam.yaw) * cp);
-  camera.lookAt(cam.tx, cam.th + 1.2, cam.ty);
+  camera.position.set(cam.tx + Math.sin(cam.yaw) * cp, cam.th + sp + (cam.lookH || 0), cam.ty + Math.cos(cam.yaw) * cp);
+  camera.lookAt(cam.tx, cam.th + (cam.lookH || 1.2), cam.ty);
   sun.position.set(cam.tx + SUN_OFF.x, SUN_OFF.y, cam.ty + SUN_OFF.z); sun.target.position.set(cam.tx, 0, cam.ty); sun.target.updateMatrixWorld();
   CUT.uP.value.set(player.x, player.h + 1.2, player.y); CUT.uC.value.copy(camera.position);
   for (const m of FACING) m.rotation.y = cam.yaw;
@@ -1281,7 +1282,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { THREE, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { THREE, pCat, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
