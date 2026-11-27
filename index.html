@@ -1936,47 +1936,82 @@ function vpos(s, xm, y) { const [x, sy] = vxy(s, xm, y); return [x - V_HALF + VO
 // 給對話泡泡、提示用：任何場景的座標換到畫面
 function scrPos(s, xm, y) { return isV(s) ? vpos(s, xm, y) : [xm * PX - camX, y]; }
 
-// 直街兩側的店面：用跟橫街一樣的側面店面，斜斜地立在人行道旁邊（往外、往上傾），像站在街上抬頭看
-const V_KX = .62, V_KY = .32, V_PAD = 80;   // 店面高度往外的比例、往上傾的比例、畫布上方留給往上傾的空間
+// 直街兩側的店面：高角度的透視鏡頭（像站在高處往街道遠方看）
+// 地面維持平的（角色位置不變），建築的高度每一幀依透視往外、往上傾：越上面（越遠）傾得越多，走動時會跟著變
+const V_PAD = 80, V_PX = .008, V_PY = .0017;    // 透視強度：往外倒（讓店面看得到）、往上倒（越遠越往上）
+let V_NX = 0, V_NY = 0;                          // 鏡頭正下方的點（畫面座標），建築從這裡往外倒
+const vp = (x, y, h) => [x + h * V_PX * (x - V_NX), y + h * V_PY * (y - V_NY)];
 const fcCache = new Map();
-function facadeCanvas(sc) {   // 只有店面的側面圖（不含人行道、路燈）
+function facadeCanvas(sc) {   // 只有店面的側面圖（不含人行道、路燈），順便量每棟樓的高度
   const key = sc.id + ':' + Q;
   if (fcCache.has(key)) return fcCache.get(key);
   const sw = SC_W(sc), cv2 = document.createElement('canvas'); cv2.width = sw * Q; cv2.height = (BASE + 1) * Q;
   const c = cv2.getContext('2d'); c.setTransform(Q, 0, 0, Q, 0, 0);
   c.beginPath(); c.rect(0, 0, sw, BASE + 1); c.clip();
   sc.fronts.forEach((f, i) => { const sd = f.seed !== undefined ? f.seed : sc.id * 131 + i; f.gap ? drawGap(c, f, sd) : drawFacade(c, f, sd); });
+  for (const f of sc.fronts) {   // 從圖上量出樓頂的高度（給屋頂用）
+    const xm = Math.max(0, Math.min(sw - 1, Math.round((f.x0 * .7 + f.x1 * .3) * PX)));
+    let top = BASE;
+    try { const d = c.getImageData(xm * Q, 0, 1, (BASE + 1) * Q).data; for (let y = 0; y < (BASE + 1) * Q; y++) if (d[y * 4 + 3] > 200) { top = y / Q; break; } } catch (e) { top = BASE - 60; }
+    f.vh = Math.max(0, BASE - top);
+  }
   fcCache.set(key, cv2);
   return cv2;
 }
-function drawVFacades(c, sc, side) {
-  const len = sc.len * PX, fc = facadeCanvas(sc), bx = side > 0 ? V_HALF + V_RC : V_HALF - V_RC;
+const SIGN_COL = ['#c0392b', '#1f5fa8', '#1e8449', '#e8b020', '#d35400', '#8e44ad', '#e8505b'];
+// 一側的店面（每一幀畫）：side = 1 東側（畫面右邊）、-1 西側；oy = 這個街區在畫面上的 y 位移
+function drawVSide(sc, side, oy, signs) {
+  const len = sc.len * PX, fc = facadeCanvas(sc), bx = VOX + side * V_RC;
   const cutL = (sc.leftW + SIDEWALK) * PX, cutR = len - (sc.rightW + SIDEWALK) * PX;
   if (cutR <= cutL) return;
-  // 店面後面的屋頂（往外延伸的深色面）
-  for (const f of sc.fronts) {
-    if (f.gap) continue;
-    const floors = Math.max(1, Math.min(9, f.h ? Math.round(f.h / 3.2) : 3)), Hf = 24 + (floors - 1) * 18;
-    const a0 = Math.max(cutL, f.x0 * PX), a1 = Math.min(cutR, f.x1 * PX);
-    if (a1 <= a0) continue;
-    const y0 = (side > 0 ? a0 : len - a1) - Hf * V_KY, x = bx + side * Hf * V_KX;
-    c.fillStyle = '#5a4e46'; c.fillRect(side > 0 ? x : x - 40, y0, 40, a1 - a0);
-    c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(side > 0 ? x : x - 40, y0, 40, 1);
+  const syOf = u => (side > 0 ? u : len - u) + oy;
+  // 只畫畫面看得到的部分；由北往南畫（南邊的樓比較近，蓋在北邊的上面）
+  const fr = sc.fronts.filter(f => !(f.gap && !f.vh)).slice().sort((a, b) => syOf((a.x0 + a.x1) / 2) - syOf((b.x0 + b.x1) / 2));
+  const c = bctx;
+  for (const f of fr) {
+    const u0 = Math.max(cutL, f.x0 * PX), u1 = Math.min(cutR, f.x1 * PX);
+    if (u1 <= u0) continue;
+    const yA = Math.min(syOf(u0), syOf(u1)), yB = Math.max(syOf(u0), syOf(u1));
+    if (yB < -40 || yA > BH + 260) continue;
+    const H = f.vh || 0;
+    // 屋頂：樓頂往後延伸的面
+    if (H > 4) {
+      const D = 46, p0 = vp(bx, yA, H), p1 = vp(bx, yB, H), p2 = vp(bx + side * D, yB, H), p3 = vp(bx + side * D, yA, H);
+      c.fillStyle = '#5e5048'; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.lineTo(p3[0], p3[1]); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(255,240,220,.18)'; c.lineWidth = 1; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+    }
+    // 店面：切成一條一條，每條用仿射變形貼上去（近似透視）
+    const du = 3;
+    for (let u = u0; u < u1; u += du) {
+      const w = Math.min(du, u1 - u), sy = syOf(u), sy2 = syOf(u + w);
+      if (Math.max(sy, sy2) < -40 || Math.min(sy, sy2) > BH + 260) continue;
+      const Ay = (sy2 - sy) / w, Hx = V_PX * (bx - V_NX), Hy = V_PY * (sy - V_NY);
+      c.setTransform(0, Ay * Q, -Hx * Q, -Hy * Q, (bx - 0 * u + BASE * Hx) * Q, (sy - u * Ay + BASE * Hy) * Q);
+      c.drawImage(fc, u * Q, 0, (w + .7) * Q, fc.height, u, 0, w + .7, BASE + 1);
+    }
+    c.setTransform(Q, 0, 0, Q, 0, 0);
+    // 店家的直立招牌（凸出在人行道上方，面向鏡頭）
+    if (f.n && signs) {
+      const ym = syOf((u0 + u1) / 2), name = f.n.toUpperCase().replace(/[^A-Z0-9&' ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 8);
+      if (name) signs.push({ ym, bx, side, name, col: SIGN_COL[(f.seed || 0) % SIGN_COL.length] });
+    }
   }
-  // 店面本身：側面圖做斜切變形
-  c.save();
-  c.imageSmoothingEnabled = true;
-  if (side > 0) c.setTransform(0, Q, -V_KX * Q, V_KY * Q, (bx + BASE * V_KX) * Q, (V_PAD - BASE * V_KY) * Q);
-  else c.setTransform(0, -Q, V_KX * Q, V_KY * Q, (bx - BASE * V_KX) * Q, (V_PAD + len - BASE * V_KY) * Q);
-  c.drawImage(fc, cutL * Q, 0, (cutR - cutL) * Q, fc.height, cutL, 0, cutR - cutL, BASE + 1);
-  c.restore();
-  // 店名：直立的小招牌（側面圖上的字是斜的，另外寫一個看得清楚的）
-  c.font = 'bold 6px "Microsoft JhengHei", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const f of sc.fronts) if (f.n) {
-    const m = (f.x0 + f.x1) / 2 * PX; if (m < cutL || m > cutR) continue;
-    const sy = (side > 0 ? m : len - m) - 8, sx = bx + side * 26, t2 = fitText(c, f.n, 64), tw = c.measureText(t2).width + 6;
-    c.fillStyle = 'rgba(40,24,14,.8)'; c.fillRect(Math.round(sx - tw / 2), Math.round(sy - 4), Math.round(tw), 8);
-    c.fillStyle = '#fff3d6'; c.fillText(t2, sx, sy);
+}
+// 招牌在角色之後畫（在人頭上方）：直立的招牌，像台灣街上一塊塊的直式招牌
+function drawVSigns(signs) {
+  const c = bctx;
+  c.font = 'bold 7px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const g of signs) {
+    if (g.ym < -60 || g.ym > BH + 80) continue;
+    const n = g.name.replace(/ /g, ''), L = 8 + n.length * 7, bw = 12;
+    const [ax, ay] = vp(g.bx - g.side * 9, g.ym, 34), [fx2, fy2] = vp(g.bx, g.ym, 34 + L * .6);
+    const x0 = Math.round(ax - bw / 2), y0 = Math.round(ay - L);
+    c.strokeStyle = '#3a3a3a'; c.lineWidth = 1; c.beginPath(); c.moveTo(fx2, fy2); c.lineTo(ax, y0 + L * .4); c.stroke();   // 支架
+    c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x0 + 2, y0 + 2, bw, L);
+    c.fillStyle = g.col; c.fillRect(x0, y0, bw, L);
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x0, y0, bw, 1); c.fillRect(x0, y0 + L - 1, bw, 1); c.fillRect(x0, y0, 1, L); c.fillRect(x0 + bw - 1, y0, 1, L);
+    c.fillStyle = g.col === '#e8b020' ? '#3a2410' : '#fff';
+    [...n].forEach((ch, k) => c.fillText(ch, x0 + bw / 2, y0 + 7 + k * 7));
   }
 }
 // 一個街區（兩側）畫成一張直的畫布：馬路、人行道、兩側的屋頂、上下兩端的路口
@@ -2020,8 +2055,6 @@ function vCanvas(sE) {
       for (const cx of [V_HALF - 170, V_HALF + 170]) { const tw = c.measureText(crossName).width + 8; c.fillStyle = '#1f6f3e'; c.fillRect(cx - tw / 2, y0 + w / 2 - 5, tw, 10); c.fillStyle = '#fff'; c.fillText(crossName, cx, y0 + w / 2); }
     }
   }
-  drawVFacades(c, sW, -1); drawVFacades(c, sE, 1);
-  c.setTransform(Q, 0, 0, Q, 0, V_PAD * Q);
   // 街名寫在馬路上
   c.save(); c.translate(V_HALF + 22, Hh / 2); c.rotate(-Math.PI / 2); c.font = 'bold 8px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillStyle = 'rgba(255,255,255,.35)'; c.fillText(sE.street.toUpperCase(), 0, 0); c.restore();
@@ -2058,6 +2091,15 @@ function renderV(s, title) {
   nbr(sE.nav.left, true);
   bctx.drawImage(vCanvas(sE), ox, oy - V_PAD, V_HALF * 2, Hh + V_PAD);
   nbr(sE.nav.right, false);
+  // 鏡頭正下方：畫面水平中間、畫面下方外面一點（像從南邊高處往北看）
+  V_NX = VOX; V_NY = BH * 1.05;
+  const signs = [];
+  const sides = (e, oy2) => { const w = SC[e.nav.cross]; drawVSide(w, -1, oy2, signs); drawVSide(e, 1, oy2, signs); };
+  const nbrE = (nv) => { const nb = nv && SC[nv.to]; return nb && isV(nb) ? vPairE(nb) : null; };
+  const nN = nbrE(sE.nav.left), nS = nbrE(sE.nav.right);
+  if (nN) sides(nN, oy - nN.len * PX);
+  sides(sE, oy);
+  if (nS) sides(nS, oy + Hh);
   // 角色、樹、小物：依畫面上的 y 排序
   const ents = [], em = [];
   entScreen.length = 0;
@@ -2109,6 +2151,7 @@ function renderV(s, title) {
     entScreen.push({ who: player.name, x: px, y: py - z - 28 * k - CAMY });
   }
   ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());
+  drawVSigns(signs);
   // 落葉、灰塵（原本的粒子是街區座標，換過來）
   for (const p of amb.parts) {
     if (!inPair(amb.s) || p.kind === 'mote') continue;
