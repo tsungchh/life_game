@@ -761,16 +761,25 @@ class Cat3D {
       // 小姆：倒三角的臉（上面寬、往下收到尖尖的下巴），深棕色面罩中間一道白色倒 V，細長往上挑的杏眼，大耳朵
       part(H, SPH, p.body, [0, .03, 0], [.18, .16, .225], { outline: 1.07, shadow: true });
       part(H, SPH, '#ffffff', [.08, -.07, 0], [.11, .08, .115], { outline: 1.06 });
-      part(H, SPH, p.mask, [-.05, .07, 0], [.16, .14, .215]);
-      for (const z of [.115, -.115]) part(H, SPH, p.mask, [.04, .07, z], [.15, .115, .105]);
+      const mk = '#7a5238', mkD = '#4e3424';   // 焦糖棕的面罩，靠耳朵、後腦深一點
+      part(H, SPH, mkD, [-.07, .07, 0], [.15, .14, .215]);
+      for (const z of [.15, -.15]) part(H, SPH, mk, [.02, .06, z], [.14, .1, .08]);                                  // 兩頰外側
+      for (const z of [.095, -.095]) part(H, SPH, mk, [.05, .1, z], [.14, .135, .065], { rot: [z > 0 ? -.62 : .62, 0, 0] });   // 從外眼角斜斜收到頭頂中間
+      for (const z of [.12, -.12]) part(H, SPH_LO, mkD, [-.02, .13, z], [.1, .06, .08]);
       part(H, SPH, '#ffffff', [.15, -.07, 0], [.06, .05, .075]);   // 嘴邊
       part(H, SPH, '#ffffff', [.11, -.125, 0], [.05, .04, .055]);  // 尖下巴
-      part(H, SPH_LO, '#e88a9a', [.205, -.045, 0], [.02, .016, .022]);
+      part(H, SPH_LO, '#f0a0ae', [.2, -.055, 0], [.017, .013, .02]);
+      {   // 白色鬍鬚
+        const v = [];
+        for (const z of [1, -1]) for (const [dy, dz] of [[.02, .17], [-.01, .19], [-.04, .17]]) v.push(.17, -.07, .045 * z, .2, -.07 + dy, (.045 + dz) * z);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+        H.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff' })));
+      }
       for (const z of [.088, -.088]) {
         const E = grp(H, [.19, .072, z]); E.rotation.x = z > 0 ? -.24 : .24; E.rotation.y = z > 0 ? -.15 : .15;
         part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .036, .066]);   // 眼線
         part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .03, .06]);
-        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.01 : .01], [.012, .026, .016]);
+        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.016 : .016], [.013, .028, .022]);
         part(E, SPH_LO, '#ffffff', [.025, .012, z > 0 ? -.02 : .02], [.006, .008, .008]);
         this.eyes.push(E);
       }
