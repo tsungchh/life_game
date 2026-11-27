@@ -35,6 +35,11 @@
   #title .keys { text-align: left; display: inline-block; font-size: 14px; background: #f3e4c8; border-radius: 10px; padding: 8px 14px; }
   #title button { margin-top: 12px; font: bold 20px "Microsoft JhengHei", sans-serif; color: #fff; background: #e07a2e; border: none; border-radius: 12px; padding: 10px 36px; cursor: pointer; }
   #title a { color: #9a5a2a; font-size: 13px; }
+  #langSel { margin-top: 10px; display: flex; gap: 8px; justify-content: center; }
+  #langSel button { margin: 0; font-size: 15px; padding: 6px 16px; background: #f3e4c8; color: #5a3a28; border: 2px solid #c98a4a; }
+  #langSel button.on { background: #c98a4a; color: #fff; }
+  #bLang { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: 10px; background: rgba(58,34,20,.75); color: #fff3d6; border: 2px solid rgba(255,226,160,.7); border-radius: 10px; padding: 3px 10px; font: bold 13px "Microsoft JhengHei", sans-serif; cursor: pointer; }
+  #touch.on ~ #bLang { top: 146px; bottom: auto; }
   /* 手機的觸控按鈕 */
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; --b: clamp(46px, 14vmin, 70px); }
   #touch.on { display: block; }
@@ -68,6 +73,7 @@
   <div class="tb" id="bA">A</div><div class="tb" id="bJ">跳</div><div class="tb" id="bS">潛行</div>
   <div class="tb" id="bQ">⟳</div><div class="tb" id="bE">⟲</div><div class="tb" id="bZi">＋近</div><div class="tb" id="bZo">－遠</div>
 </div>
+<button id="bLang">中 / EN</button>
 <div id="title"><div class="card">
   <h1>小姆的威廉斯堡冒險</h1>
   <p style="margin-top:0;color:#9a5a2a"><b>第一章：秘密基地</b></p>
@@ -78,6 +84,7 @@
     X / J：跳（可以跳上垃圾箱、木箱、郵筒）　按住 Shift：潛行<br>
     Q / E：鏡頭轉 90 度　　滑鼠滾輪、Z / C 或 + / −：拉近拉遠<br>P：清晰 / 像素感畫面
   </div><br>
+  <div id="langSel"><button data-l="zh">繁體中文</button><button data-l="en">English</button></div>
   <button id="go">開始</button>
   <p><a href="2d.html">原本的 2D 版（完整地圖、家裡的娃娃屋）</a></p>
 </div></div>
@@ -109,6 +116,145 @@ if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prot
 <script src="art.js"></script>
 <script type="module">
 import * as THREE from './lib/three.module.min.js';
+// 英文版：中文 → 英文（找不到就顯示中文）
+const EN = {
+  // 名字
+  '小姆': 'Xiaomu', '阿福': 'Afu', '胖橘': 'Ginger', '三花貓': 'Calico', '三花貓2': 'Little Calico', '牛牛': 'Moo', '小黑': 'Blackie', '虎斑': 'Tiger',
+  '咪咪': 'Mimi', '老鼠': 'Rat', '阿罵': 'Grandma', '旁白': 'Narrator', '提示': 'Tip', '羅傑': 'Roger', '小乖': 'Xiaoguai', '咖啡店店員': 'Barista',
+  // 招牌、房間、小地圖、路障
+  '小姆家': "Xiaomu's", '胖橘家': "Ginger's", '工廠廢墟': 'Old Factory', '🚧 以後再開放': '🚧 Coming later',
+  '客廳': 'Living room', '餐廳': 'Dining', '廚房': 'Kitchen', '走廊': 'Hallway', '主臥室': 'Bedroom', '書房角落': 'Study nook',
+  '家': 'Home', '工廠': 'Factory', '店': 'Deli',
+  '北': 'N', '西': 'W', '南': 'S', '東': 'E',
+  // 目標
+  '到對面人行道的白色轎車旁叫阿福': 'Cross the street and call Afu by the white car',
+  '去胖橘家前面的樹，用抓樹暗號叫胖橘': "Go to the tree in front of Ginger's house and do the secret scratch signal",
+  '沿著 Skillman Ave 往東走到工廠廢墟（秘密基地）': 'Walk east along Skillman Ave to the old factory (the secret base)',
+  '帶三花貓們回小姆家（在家門口按空白鍵進門）': "Bring the calicos back to Xiaomu's home (press Space at the front door)",
+  '（阿福）沿 Lorimer St 往南，穿過 Metropolitan Ave 找牛牛': '(Afu) Head south on Lorimer St, get past Metropolitan Ave and find Moo',
+  '第一章完成！自由逛逛 Williamsburg 吧': 'Chapter 1 complete! Explore Williamsburg freely',
+  '走到餐廳旁的黑色大門按空白鍵出門 → ': 'Go to the black front door by the dining area and press Space → ',
+  '到處看看秘密基地（✦ 可以調查），再找阿福或胖橘聊天': 'Look around the secret base (✦ can be inspected), then talk to Afu or Ginger',
+  '左邊樓梯下二樓 → 右邊樓梯下一樓，悄悄走到三花貓旁邊': 'Left stairs down to 2F → right stairs down to 1F, sneak over to the calicos',
+  '帶三花貓們走右邊樓梯上二樓，穿過樓梯間的門': 'Lead the calicos up the right stairs to 2F and through the stairwell door',
+  '走左邊樓梯上頂樓，在大樹下按空白鍵爬上屋頂': 'Take the left stairs to the top floor and press Space under the big tree to climb out',
+  // 街上的對話
+  '阿福！！！（竭盡全力地喵吼一聲）': 'AFU!!! (meows at the top of his lungs)',
+  '（從白色轎車上跳下來）我準備好了！': '(hops down from the white car) Ready!',
+  '走，去叫胖橘！老樣子，去他家前面那棵樹。': "Let's go get Ginger! Same as always — the tree in front of his house.",
+  '胖橘啊～魚蒸好了要早點回來吃喔！': "Ginger, dear~ the fish is steamed, come home early to eat!",
+  '哎呀，這不是隔壁的布偶貓嗎？我家胖橘又在睡懶覺了。': "Oh my, isn't that the ragdoll from next door? My Ginger is napping again.",
+  '今天阿罵要蒸一條魚給他吃呢。': "Grandma is steaming a whole fish for him today.",
+  '我是這間雜貨店的店貓。老鼠在 Metropolitan Ave 一帶來回巡邏，被看到就會被趕回來。': "I'm the shop cat of this deli. Rats patrol around Metropolitan Ave — if they spot you, they'll chase you back.",
+  '偷偷告訴你：按住「潛行」壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。': "Psst: hold \"Sneak\" to keep low and they'll hardly notice you. You can also hide on top of dumpsters and crates.",
+  '偷偷告訴你：按住 Shift壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。': "Psst: hold Shift to keep low and they'll hardly notice you. You can also hide on top of dumpsters and crates.",
+  '又是那隻布偶貓……今天怎麼在外面亂晃？主人知道嗎？': "That ragdoll again... what are you doing out here today? Do your humans know?",
+  '又是那隻斑點貓……今天怎麼在外面亂晃？主人知道嗎？': "That spotted cat again... what are you doing out here today? Do your humans know?",
+  '你是從北邊過來的？居然能穿過老鼠的封鎖線！': "You came from the north? You actually got through the rat blockade!",
+  '牛牛老大就在 Lorimer St 往南，靠近 Grand St 的地方。': "Boss Moo is south on Lorimer St, near Grand St.",
+  '牛牛老大的領地裡，老鼠早就被抓光了。牠們只敢在 Metropolitan Ave 那邊囂張。': "There isn't a rat left in Boss Moo's turf. They only dare to show off around Metropolitan Ave.",
+  '……北邊來的貓？這裡是牛牛的地盤，沒事別亂晃。': "...A cat from the north? This is Moo's turf. Don't wander around here.",
+  '回去告訴小姆，牛牛很快就到。': "Go tell Xiaomu that Moo is on the way.",
+  '站住！北邊來的貓？你是怎麼穿過封鎖線的？': "Halt! A cat from the north? How did you get through the blockade?",
+  '牛牛，好久不見。北邊撐不住了——芙蕾雅上個月失蹤了。': "Long time no see, Moo. The north is falling — Freya went missing last month.",
+  '……芙蕾雅失蹤了？難怪北邊整整一個月都沒有消息。': "...Freya is missing? No wonder we haven't heard from the north in a month.",
+  '這次的老鼠不一樣。牠們有鼠王，還有一層一層的幹部。光靠蠻力打不贏。': "These rats are different. They have a Rat King and rank after rank of officers. Brute force won't win this.",
+  '回去告訴小姆他們：牛牛會過去。這一次，我們要把芙蕾雅找回來。': "Go tell Xiaomu and the others: Moo is coming. This time, we're bringing Freya back.",
+  '—— 第一章 完 ——': '—— End of Chapter 1 ——',
+  '看完影片的羅傑和小乖，下巴都掉了下來。': "Roger and Xiaoguai finish the video with their jaws on the floor.",
+  '第一章完成！': 'Chapter 1 complete!',
+  '你找到牛牛了！太好了！': 'You found Moo! Amazing!',
+  '阿福，小心點！被發現就先逃回來！': 'Be careful, Afu! If they spot you, run back!',
+  '回來記得幫我帶點吃的！': 'Bring me back a snack!',
+  '拜託你了……牛牛是我們唯一的希望。': "Please... Moo is our only hope.",
+  '路上小心，老鼠很聰明的。': 'Be careful out there. The rats are clever.',
+  '抓樹暗號': 'Scratch signal', '進秘密基地': 'Enter the secret base', '回家': 'Go home', '回到家了': 'Home sweet home', '出門': 'Go out', '出門囉！': "Off we go!",
+  '小姆和阿福用爪子在樹上刷刷地抓，發出一種奇特的節奏……': "Xiaomu and Afu scratch the tree — scritch, scritch — in a peculiar rhythm...",
+  '鄰居家的紗窗突然被撥開，一隻胖胖的橘貓爬了出來。': "The neighbor's window screen pops open, and a chubby orange cat squeezes out.",
+  '我準備好了！': 'Ready!',
+  '走！沿著 Skillman Ave 去秘密基地！': "Let's go! Down Skillman Ave to the secret base!",
+  // 回家
+  '這裡應該安全了。以後我們改在這裡聚會吧。': "We should be safe here. Let's meet here from now on.",
+  '三花貓們，你們不是芙蕾雅手下的貓嗎？芙蕾雅呢？': "Calicos, aren't you from Freya's crew? Where's Freya?",
+  '這幾個月，紐約鼠黨開始入侵 Williamsburg。一開始芙蕾雅帶著我們抵抗，也成功擋住了。': "For months, the New York Rat Gang has been invading Williamsburg. At first Freya led us and we held them off.",
+  '但上個月，芙蕾雅突然失蹤了。從此我們兵敗如山倒，最後的領地也被佔領了。': "But last month Freya suddenly vanished. Since then we've lost everything — even our last territory.",
+  '你們先在這裡養傷吧！羅傑很愛貓，他會照顧你們的。': "Stay here and rest! Roger loves cats — he'll take care of you.",
+  '但接下來該怎麼辦？': 'But what do we do now?',
+  '牛牛呢？你們有向牛牛求救嗎？': 'What about Moo? Did you ask Moo for help?',
+  '老鼠很聰明，切斷了我們跟牛牛領地的聯繫。現在只有牛牛能帶領我們打敗鼠黨！': "The rats are clever — they cut us off from Moo's turf. Only Moo can lead us to beat the Rat Gang now!",
+  '一陣沉默。要找到牛牛，就得往南穿越 Metropolitan Ave——而那裡被老鼠嚴密看守著。': "Silence. To reach Moo, someone has to cross Metropolitan Ave to the south — and the rats guard it closely.",
+  '我去吧！我以前見過的大風大浪可多了，這點小事難不倒我。': "I'll go! I've weathered way worse storms than this.",
+  '—— 現在由你操作阿福 ——': '—— You are now playing as Afu ——',
+  '從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時按住「潛行」，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。': "Go out the front door, west to Lorimer St, then south. Near Metropolitan Ave, hold \"Sneak\" and slip through gaps in the rat patrol! You can also hide on dumpsters, crates and mailboxes.",
+  '從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時按住 Shift 潛行，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。': "Go out the front door, west to Lorimer St, then south. Near Metropolitan Ave, hold Shift to sneak and slip through gaps in the rat patrol! You can also hide on dumpsters, crates and mailboxes.",
+  '吱吱！抓到一隻貓了！': 'Squeak! We caught a cat!',
+  '小姆被鼠黨發現，只好先逃回 Metropolitan Ave 北邊……': 'The Rat Gang spotted Xiaomu, who had to retreat north of Metropolitan Ave...',
+  '阿福被鼠黨發現，只好先逃回 Metropolitan Ave 北邊……': 'The Rat Gang spotted Afu, who had to retreat north of Metropolitan Ave...',
+  // 工廠
+  'Skillman Ave 上的老工廠。一百年前，這條街住滿了從義大利移民來的工匠。': 'An old factory on Skillman Ave. A century ago, this street was full of craftsmen who came from Italy.',
+  '小姆是三隻貓裡最敏捷的，每次都一馬當先！': 'Xiaomu is the nimblest of the three — always first to arrive!',
+  '一樓擺滿了當年打鐵、做木工、做陶藝的器具……': 'The ground floor is full of old tools for ironwork, woodwork and pottery...',
+  '二樓是一間間的辦公室，月曆還停在 1925 年。': 'The second floor is a row of offices. The calendar still says 1925.',
+  '頂樓是老闆的辦公室。當年留下的盆栽長成了大樹，把屋頂都撐破了。': "The top floor was the boss's office. A potted plant left behind grew into a tree and burst through the roof.",
+  '抓抓抓～！': 'Scratch scratch~!',
+  '這裡，就是三隻貓的秘密基地。': "This is the three cats' secret base.",
+  '阿福在外面流浪了很久，走路總是很謹慎、很低調……': 'Afu lived on the streets for a long time, and always moves carefully and quietly...',
+  '香': 'Yum',
+  '胖橘也想跑快一點……可是路上人家飄出來的蒸魚香味，實在太香了。': 'Ginger wanted to hurry too... but the smell of steamed fish drifting from the houses was just too good.',
+  '蒸魚……好香……': 'Steamed fish... smells so good...',
+  '你們好慢！我又是第一名！': "You're so slow! First place again!",
+  '你這樣跑，總有一天會被路上的人類抓走！': "Running around like that, one day a human is going to grab you!",
+  '（喘）今天……要做什麼啊？我家阿罵要煮一條魚給我吃，我得早點回去。': "(panting) So... what are we doing today? Grandma's cooking me a fish, I have to get home early.",
+  '走到樓梯口就能上下樓': 'Walk onto the stairs to go up or down',
+  '你們看，羅傑跟小乖幫我戴了這個東西。': 'Look, Roger and Xiaoguai put this thing on me.',
+  '這東西……會不會有什麼問題啊？': "Is that thing... safe?",
+  '挺好看的啊，很有家貓的感覺，哈哈。': "Looks good! Very house-cat chic, haha.",
+  '……（瞪）': '... (glares)',
+  '突然，一樓傳來一陣急促的爪子刮地聲——那是貓咪全速奔跑時才會發出的聲音……': 'Suddenly, frantic claws scrape across the ground floor — the sound of cats running for their lives...',
+  '是紐約地鐵鼠！體型是一般老鼠的三、四倍，像狼群一樣，由鼠王帶隊。': 'New York subway rats! Three or four times the size of normal rats, hunting like a wolf pack, led by the Rat King.',
+  '吱吱！': 'Squeak!', '吱！': 'Squeak!',
+  '吱吱吱……最後兩隻了。': 'Squeak squeak... the last two.',
+  '（喘）……被、被包圍了……': "(panting) ...we're... surrounded...",
+  '哈————！！': 'HISSSSS!!',
+  '阿福把尾巴高高舉起，讓自己看起來又大又兇！': 'Afu puffs up his tail to look big and fierce!',
+  '想動她們，先過我這關！': "You want them? You'll have to get through me!",
+  '先從左邊的樓梯下到二樓，再走右邊的樓梯下到一樓': 'Take the left stairs down to 2F, then the right stairs down to 1F',
+  '（小聲）快跟我走，上面有秘密通道！': "(whispering) Follow me, there's a secret way out up top!",
+  '拜託你們了……這幾個月老鼠一直攻擊我們，我們是最後的兩隻貓了。': "Please... the rats have attacked us for months. We're the last two cats left.",
+  '撤退！': 'Retreat!', '門交給我！': 'Leave the door to me!', '嘿——咻！': 'Heave — ho!',
+  '（呼……）我這身肉總算派上用場了！': '(phew...) All this chonk finally came in handy!',
+  '秘密基地不安全了。大家爬上那棵大樹，從屋頂溜出去！': "The base isn't safe anymore. Everyone, up the big tree and out through the roof!",
+  '大家沿著大樹爬上屋頂，從秘密通道溜走了。身後還傳來老鼠撞門的聲音……': 'Everyone climbs the big tree onto the roof and slips away, the rats still banging on the door behind them...',
+  '逃出來了！帶三花貓們回小姆家': "We made it out! Bring the calicos to Xiaomu's home",
+  '打鐵用的鐵砧，上面還有當年留下的敲打痕跡。': 'A blacksmith\'s anvil, still marked from years of hammering.',
+  '做陶藝的轉盤，旁邊還有一個沒做完的花盆。': 'A potter\'s wheel, with an unfinished flowerpot beside it.',
+  '木工檯上的鉋刀生鏽了。一百年前這裡一定很熱鬧吧。': 'The plane on the workbench has rusted. This place must have been so lively a hundred years ago.',
+  '月曆停在 1925 年。那一年，這裡一年有三百四十天都在運作呢。': 'The calendar stopped in 1925. Back then, this place worked 340 days a year.',
+  '老闆的大書桌。抽屜裡塞滿了泛黃的訂單。': "The boss's big desk. The drawers are stuffed with yellowed orders.",
+  '快轉 ▶▶': 'Fast forward ▶▶', '正常速度': 'Normal speed', '爬上大樹': 'Climb the tree', '✦ 調查': '✦ Inspect',
+  '像素感畫面': 'Pixel look', '清晰畫面': 'Sharp look',
+  // 序章
+  '羅傑在電視上看到廣告：「最新 go-pro 寵物版，AI 翻譯寵物的語言！」他毫不猶豫就下訂了。': 'Roger saw an ad on TV: "The new GoPro Pet Edition — AI translates your pet\'s language!" He ordered one without a second thought.',
+  '你又亂買什麼東西？小姆那麼謹慎膽小，他會喜歡嗎？': "What did you buy now? Xiaomu is so timid and careful — will he even like it?",
+  '冷靜，我們試一天看看？不好就退貨嘛。': "Relax, let's try it for a day. We can always return it.",
+  '於是兩人幫小姆戴上攝影機，各自出門上班了。八小時後，他們回到家，興奮地播放攝影機拍下的影片……': 'So they put the camera on Xiaomu and left for work. Eight hours later they came home and excitedly played the footage...',
+  '這到底是什麼鬼？！為什麼小姆跑出去玩了！？': "What on earth?! Why is Xiaomu outside having fun?!",
+  '▶ 影片回放 — 上午 10:00　Skillman Ave': '▶ Playback — 10:00 AM, Skillman Ave',
+  '（威廉斯堡教堂的十點鐘聲……這是出門的暗號！）': "(The church bells of Williamsburg ring ten... that's the signal to go out!)",
+  '（從臥室的貓抓碗裡跳出來）走到餐廳旁的黑色大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！': "(hops out of the scratcher bowl in the bedroom) To the black front door by the dining area, hook the handle, press the unlock button... First, go call Afu across the street!",
+  '左下的方向鍵走路，A 說話，跳：跳上垃圾箱，潛行：壓低身子走。畫面下方是現在的目標，黃色箭頭指著要去的地方。': 'Use the arrows at the bottom left to walk, A to talk, Jump to hop onto things, Sneak to keep low. Your goal is shown on screen and the yellow arrow points the way.',
+  '方向鍵走路，空白鍵說話，X 跳，按住 Shift 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。': 'Arrow keys to walk, Space to talk, X to jump, hold Shift to sneak. Your goal is at the bottom of the screen and the yellow arrow points the way.',
+  '從臥室出發！走到大門出門': 'Start from the bedroom! Head for the front door',
+  '這邊以後再開放，先在 Lorimer St 和 Skillman Ave 逛逛吧': 'This area opens later — explore Lorimer St and Skillman Ave for now',
+  '跳上去了！老鼠抓不到你': "Up you go! The rats can't reach you here",
+  '叭叭！車子在等你過馬路': 'Beep beep! The car is waiting for you to cross',
+  '空白鍵': 'Space', '跳': 'Jump',
+  '一樓：工坊': '1F: Workshop', '二樓：辦公室': '2F: Offices', '頂樓：老闆的辦公室': "Top floor: Boss's office",
+};
+const LANG = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('lang') || 'zh') === 'en' ? 'en' : 'zh';
+const tr = s => LANG === 'en' && typeof s === 'string' && EN[s] !== undefined ? EN[s] : s;
+function setLang(l) { localStorage.setItem('lang', l); const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.toString(); }
+
 
 /* =========================================================
    資料：只用 Lorimer St（Skillman Ave～Grand St）和 Skillman Ave（Lorimer St～Leonard St）
@@ -172,15 +318,15 @@ const L = {};
 {
   const sHome = sSL;
   const homeF = frontAt(sHome, xFrom(sHome, 'Lorimer St', 25));
-  homeF.label = '小姆家'; homeF.home = true; homeF.style = 'loft';
+  homeF.label = tr('小姆家'); homeF.home = true; homeF.style = 'loft';
   const blds = sHome.fronts.filter(f => !f.gap).sort((a, b) => a.x0 - b.x0);
   const juF = blds[blds.indexOf(homeF) + (has(sHome.left, 'Lorimer St') ? 1 : -1)] || homeF;
-  if (juF !== homeF) { juF.label = '胖橘家'; juF.home = true; }
+  if (juF !== homeF) { juF.label = tr('胖橘家'); juF.home = true; }
   L.home = { s: sHome, x: mid(homeF), d: 1.2 };
   L.ju = { s: sHome, x: mid(juF), d: 1.6 };
   const farSide = blds.filter(f => Math.abs(mid(f) - L.home.x) > 30 && f !== juF);
   const factF = farSide.sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))[0] || homeF;
-  factF.style = 'ruin'; factF.label = '工廠廢墟'; factF.n = undefined; factF.p = undefined;
+  factF.style = 'ruin'; factF.label = tr('工廠廢墟'); factF.n = undefined; factF.p = undefined;
   L.factory = { s: sHome, x: mid(factF), d: 1.2 };
   const sAfu = findScene('Skillman Ave', 'Lorimer St', 'S', 'Leonard St') || sHome;
   L.afu = { s: sAfu, x: xFrom(sAfu, 'Lorimer St', 28), d: 1.6 };
@@ -709,7 +855,7 @@ for (const rd of ROADS) for (let i = 1; i < rd.pts.length; i++) {
       addMesh(barG, barM, x, .95, y, ang);
       for (const e of [-1.1, 1.1]) addMesh(legG, legM, x + n[0] * e, .55, y + n[1] * e, ang);
     }
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: textPlate(['🚧 以後再開放', B.name], 320, 110, '#e8a020', '#3a2410', 'bold 30px "Microsoft JhengHei", sans-serif') }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: textPlate([tr('🚧 以後再開放'), B.name], 320, 110, '#e8a020', '#3a2410', 'bold 30px "Microsoft JhengHei", sans-serif') }));
     plate.position.set(B.x, 1.4, B.y); scene.add(plate); FACING.push(plate);
   }
 }
@@ -1243,7 +1389,7 @@ function buildHome() {
   B(54.6, .3, 1.4, 1.4, 1.9, '#c9a060', 0, true); B(54.2, .9, 2.2, .06, .06, '#2e6da4', 2.1);
   // 房間的名字（地板上淡淡的字）
   for (const [L, z, n] of [[8, 11, '客廳'], [7, -2.5, '書房角落'], [17.5, 11, '餐廳'], [26, 11, '廚房'], [37, 11, '走廊'], [50, 11, '主臥室']]) {
-    const c2 = document.createElement('canvas'); c2.width = 256; c2.height = 64; const c = c2.getContext('2d'); c.fillStyle = 'rgba(120,80,50,.35)'; c.font = 'bold 44px "Microsoft JhengHei", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, 128, 32);
+    const c2 = document.createElement('canvas'); c2.width = 256; c2.height = 64; const c = c2.getContext('2d'); c.fillStyle = 'rgba(120,80,50,.35)'; c.font = 'bold 44px "Microsoft JhengHei", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tr(n), 128, 32);
     const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(4), ft(1)), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.rotation.x = -Math.PI / 2; m.position.set(hxl(L), .04, ft(z)); g.add(m);
   }
@@ -1799,9 +1945,9 @@ function facAction() {
 }
 function facPrompt() {
   const mu = FA.mu; if (!FAC.control || dlg) return null;
-  if (FAC.phase === 'explore') for (const id of ['fu', 'ju']) { const a = FA[id]; if (Math.abs(a.h - mu.h) < 1 && Math.hypot(a.x - mu.x, a.z - mu.z) < 3) return [a.x, a.z, a.h + 3, `跟${id === 'fu' ? '阿福' : '胖橘'}說話`]; }
-  if (FAC.phase === 'tree' && flOf(mu.h) === 2 && Math.hypot(FTREE.x - mu.x, FTREE.z - mu.z) < 3.2) return [FTREE.x, FTREE.z, 12, '爬上大樹'];
-  for (const it of INSPECT) if (Math.abs(it.h - mu.h) < 1 && Math.hypot(it.x - mu.x, it.z - mu.z) < 2.2) return [it.x, it.z, it.h + 2.2, '✦ 調查'];
+  if (FAC.phase === 'explore') for (const id of ['fu', 'ju']) { const a = FA[id]; if (Math.abs(a.h - mu.h) < 1 && Math.hypot(a.x - mu.x, a.z - mu.z) < 3) return [a.x, a.z, a.h + 3, LANG === 'en' ? `Talk to ${id === 'fu' ? 'Afu' : 'Ginger'}` : `跟${id === 'fu' ? '阿福' : '胖橘'}說話`]; }
+  if (FAC.phase === 'tree' && flOf(mu.h) === 2 && Math.hypot(FTREE.x - mu.x, FTREE.z - mu.z) < 3.2) return [FTREE.x, FTREE.z, 12, tr('爬上大樹')];
+  for (const it of INSPECT) if (Math.abs(it.h - mu.h) < 1 && Math.hypot(it.x - mu.x, it.z - mu.z) < 2.2) return [it.x, it.z, it.h + 2.2, tr('✦ 調查')];
   return null;
 }
 function facUpdate(dt) {
@@ -1868,10 +2014,10 @@ function shake(s) { FAC.shakeT = s; }
 /* ---------- 字幕、對話泡泡、表情、淡入淡出 ---------- */
 const capEl = document.getElementById('cap'), fadeEl = document.getElementById('fade');
 let capT = 0;
-function cap(text, s = 4) { capEl.textContent = text; capEl.style.opacity = 1; capT = s; }
+function cap(text, s = 4) { capEl.textContent = tr(text); capEl.style.opacity = 1; capT = s; }
 function fade(v, instant) { fadeEl.style.transition = instant ? 'none' : 'opacity .6s'; fadeEl.style.opacity = v; }
 const BUBBLES = [];
-function bark(a, text, s = 1.6) { const old = BUBBLES.find(b => b.a === a); if (old) old.life = 0; const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; document.body.appendChild(el); BUBBLES.push({ a, el, life: s }); }
+function bark(a, text, s = 1.6) { const old = BUBBLES.find(b => b.a === a); if (old) old.life = 0; const el = document.createElement('div'); el.className = 'bubble'; el.textContent = tr(text); document.body.appendChild(el); BUBBLES.push({ a, el, life: s }); }
 function emote(a, ch, s = 1.6) { bark(a, ch, s); }
 function updateBubbles(dt) {
   if (capT > 0 && (capT -= dt) <= 0) capEl.style.opacity = 0;
@@ -1907,9 +2053,9 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-const DIR_NAME = ['北', '西', '南', '東'];
+const DIR_NAME = LANG === 'en' ? ['N', 'W', 'S', 'E'] : ['北', '西', '南', '東'];
 const yawIdx = () => ((Math.round(cam.base / (Math.PI / 2)) % 4) + 4) % 4;
-function rotate(s) { cam.base += s * Math.PI / 2; toast(`鏡頭朝${DIR_NAME[yawIdx()]}`); }
+function rotate(s) { cam.base += s * Math.PI / 2; toast(LANG === 'en' ? `Camera facing ${DIR_NAME[yawIdx()]}` : `鏡頭朝${DIR_NAME[yawIdx()]}`); }
 function zoomBy(k) { cam.distT = Math.max(ZMIN, Math.min(ZMAX, cam.distT * k)); }
 addEventListener('wheel', e => { if (started) { e.preventDefault(); zoomBy(Math.pow(1.0015, e.deltaY)); } }, { passive: false });
 {   // 手機：兩指捏合縮放
@@ -1925,7 +2071,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoint
 if (TOUCH) {
   Object.assign(document.getElementById('obj').style, { top: '52px', bottom: 'auto' });
   Object.assign(document.getElementById('dlg').style, { top: '6px', bottom: 'auto', width: 'min(560px, 62vw)', fontSize: '16px', padding: '8px 12px 10px' });   // 手機：對話框放上面，不擋方向鍵和按鈕   // 手機：目標提示放上面，不擋方向鍵
-  document.getElementById('keys').innerHTML = '左下的方向鍵：走路（一開始 ▲北 ▼南 ◀西 ▶東）<br>A：說話　　跳：跳上垃圾箱、木箱　　潛行：壓低身子走<br>⟳ ⟲：鏡頭轉 90 度　　＋近 －遠 或兩指捏合：拉近拉遠';
+  document.getElementById('keys').innerHTML = LANG === 'en' ? 'Bottom-left arrows: walk (▲N ▼S ◀W ▶E at first)<br>A: talk　　Jump: hop onto dumpsters, crates　　Sneak: keep low<br>⟳ ⟲: rotate camera 90°　　＋ － or pinch: zoom' : '左下的方向鍵：走路（一開始 ▲北 ▼南 ◀西 ▶東）<br>A：說話　　跳：跳上垃圾箱、木箱　　潛行：壓低身子走<br>⟳ ⟲：鏡頭轉 90 度　　＋近 －遠 或兩指捏合：拉近拉遠';
   const hold = (id, code) => {
     const el = document.getElementById(id);
     const on = e => { e.preventDefault(); keys[code] = true; el.classList.add('down'); };
@@ -1949,6 +2095,23 @@ const INTRO = [
   ['小姆', '（從臥室的貓抓碗裡跳出來）走到餐廳旁的黑色大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！'],
   ['提示', TOUCH ? '左下的方向鍵走路，A 說話，跳：跳上垃圾箱，潛行：壓低身子走。畫面下方是現在的目標，黃色箭頭指著要去的地方。' : '方向鍵走路，空白鍵說話，X 跳，按住 Shift 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。'],
 ];
+document.querySelectorAll('#langSel button').forEach(b => { b.classList.toggle('on', b.dataset.l === LANG); b.addEventListener('click', () => { if (b.dataset.l !== LANG) setLang(b.dataset.l); }); });
+document.getElementById('bLang').addEventListener('click', e => {
+  e.stopPropagation();
+  if (!started || confirm(LANG === 'en' ? '切換成繁體中文？遊戲會重新開始。\nSwitch to Traditional Chinese? The game will restart.' : 'Switch to English? The game will restart.\n切換成英文？遊戲會重新開始。')) setLang(LANG === 'en' ? 'zh' : 'en');
+});
+if (LANG === 'en') {
+  document.title = "Xiaomu's Williamsburg Adventure";
+  document.documentElement.lang = 'en';
+  const card = document.querySelector('#title .card');
+  card.querySelector('h1').textContent = "Xiaomu's Williamsburg Adventure";
+  card.querySelectorAll('p')[0].innerHTML = '<b>Chapter 1: The Secret Base</b>';
+  card.querySelectorAll('p')[1].innerHTML = 'Wearing the pet camera her humans bought, Xiaomu sneaks out while they are at work...<br>Gather your friends Afu and Ginger and head to the old factory at the end of Skillman Ave.'.replace('her humans', 'his humans');
+  if (!TOUCH) document.getElementById('keys').innerHTML = 'Arrow keys / WASD: walk (↑N ↓S ←W →E at first; turns with the camera)<br>Space / Enter: talk<br>X / J: jump (onto dumpsters, crates, mailboxes)　Hold Shift: sneak<br>Q / E: rotate camera 90°　　Mouse wheel, Z / C or + / −: zoom<br>P: sharp / pixel look';
+  document.getElementById('go').textContent = 'Start';
+  card.querySelector('a').textContent = 'Original 2D version (full map)';
+  for (const [id, t] of [['bJ', 'Jump'], ['bS', 'Sneak'], ['bZi', '＋'], ['bZo', '－']]) document.getElementById(id).textContent = t;
+}
 document.getElementById('go').addEventListener('click', () => {
   started = true; document.getElementById('title').style.display = 'none';
   if (TOUCH) document.getElementById('touch').classList.add('on');
@@ -1958,12 +2121,12 @@ document.getElementById('go').addEventListener('click', () => {
 
 /* ---------- 對話 ---------- */
 const dlgEl = document.getElementById('dlg'), whoEl = dlgEl.querySelector('.who'), txtEl = dlgEl.querySelector('.txt');
-function say(lines, onDone) { dlg = { lines, i: 0, chars: 0, onDone }; dlgEl.style.display = 'block'; }
+function say(lines, onDone) { dlg = { lines: lines.map(([w, t]) => [w, tr(t)]), i: 0, chars: 0, onDone }; dlgEl.style.display = 'block'; }
 // 附近可以按空白鍵的東西（貓、人、地點）
 function nearestThing() {
   let best = null, bd = 3.2;
-  for (const n of NPCS) if (n.show()) { const d = Math.hypot(n.x - player.x, n.y - player.y); if (d < bd && Math.abs(n.h - player.h) < 2.6) { bd = d; best = { x: n.x, y: n.y, h: n.h, label: `跟${n.name}說話`, act: () => { n.angT = angOf(player.x - n.x, player.y - n.y); n.talk(); } }; } }
-  for (const sp of SPOTS) if (sp.show()) { const q = sp.pos(), d = Math.hypot(q[0] - player.x, q[1] - player.y); if (d < Math.min(bd, 2.8)) { bd = d; best = { x: q[0], y: q[1], h: 0, label: sp.label, act: sp.act }; } }
+  for (const n of NPCS) if (n.show()) { const d = Math.hypot(n.x - player.x, n.y - player.y); if (d < bd && Math.abs(n.h - player.h) < 2.6) { bd = d; best = { x: n.x, y: n.y, h: n.h, label: LANG === 'en' ? `Talk to ${tr(n.name)}` : `跟${n.name}說話`, act: () => { n.angT = angOf(player.x - n.x, player.y - n.y); n.talk(); } }; } }
+  for (const sp of SPOTS) if (sp.show()) { const q = sp.pos(), d = Math.hypot(q[0] - player.x, q[1] - player.y); if (d < Math.min(bd, 2.8)) { bd = d; best = { x: q[0], y: q[1], h: 0, label: tr(sp.label), act: sp.act }; } }
   return best;
 }
 function action() {
@@ -1979,7 +2142,7 @@ function action() {
   const it = nearestThing();
   if (it) it.act();
 }
-function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.style.display = 'block'; toastT = 1.8; }
+function toast(msg) { const el = document.getElementById('toast'); el.textContent = tr(msg); el.style.display = 'block'; toastT = 1.8; }
 
 /* =========================================================
    更新
@@ -2175,13 +2338,14 @@ function render() {
   if (pr) {
     const [sx, sy] = toScreen(pr.x, pr.h, pr.y);
     promptEl.style.display = 'block'; promptEl.style.left = sx + 'px'; promptEl.style.top = sy + 'px';
-    promptEl.textContent = `${TOUCH ? 'A' : '空白鍵'}　${pr.label}`;
+    promptEl.textContent = `${TOUCH ? 'A' : tr('空白鍵')}　${pr.label}`;
   } else promptEl.style.display = 'none';
-  const objText = FAC.on ? (FAC.control ? FAC.obj : (dlg ? '' : `${TOUCH ? '按 A' : '按空白鍵'}可以快轉`)) : started && !dlg ? (HOME.on && OBJECTIVES[stage].at && stage !== 3 ? '走到餐廳旁的黑色大門按空白鍵出門 → ' : '') + OBJECTIVES[stage].text : '';
+  const ffText = LANG === 'en' ? `Press ${TOUCH ? 'A' : 'Space'} to fast-forward` : `${TOUCH ? '按 A' : '按空白鍵'}可以快轉`;
+  const objText = FAC.on ? (FAC.control ? tr(FAC.obj) : (dlg ? '' : ffText)) : started && !dlg ? (HOME.on && OBJECTIVES[stage].at && stage !== 3 ? tr('走到餐廳旁的黑色大門按空白鍵出門 → ') : '') + tr(OBJECTIVES[stage].text) : '';
   if (objEl.textContent !== (objText ? '🎯 ' + objText : '')) { objEl.textContent = objText ? '🎯 ' + objText : ''; objEl.style.display = objText ? 'block' : 'none'; }
   if (dlg) {
     const [who, text] = dlg.lines[dlg.i];
-    whoEl.textContent = who; whoEl.style.background = SPEAKER_COLOR[who] || '#5a3a28';
+    whoEl.textContent = tr(who); whoEl.style.background = SPEAKER_COLOR[who] || '#5a3a28';
     txtEl.textContent = text.slice(0, Math.floor(dlg.chars));
   }
   infoEl.style.visibility = objEl.style.visibility = TOUCH && dlg ? 'hidden' : 'visible';
@@ -2189,8 +2353,8 @@ function render() {
 }
 // 現在在哪條街、在哪兩個路口之間
 function whereText() {
-  if (HOME.on) return `<b>🏠 小姆家</b><br>${homeRoom(player.x - HX, (player.y - HZ) / HS)}　${TOUCH ? '跳' : 'X'}：跳上沙發、貓跳台、中島、床`;
-  if (FAC.on) return `<b>🏚 工廠廢墟（秘密基地）</b><br>${['一樓：工坊', '二樓：辦公室', '頂樓：老闆的辦公室'][flOf(player.h + .8)]}`;
+  if (HOME.on) return LANG === 'en' ? `<b>🏠 Xiaomu's home</b><br>${tr(homeRoom(player.x - HX, (player.y - HZ) / HS))}　${TOUCH ? 'Jump' : 'X'}: hop onto the sofa, cat shelves, island, bed` : `<b>🏠 小姆家</b><br>${homeRoom(player.x - HX, (player.y - HZ) / HS)}　${TOUCH ? '跳' : 'X'}：跳上沙發、貓跳台、中島、床`;
+  if (FAC.on) return `<b>🏚 ${LANG === 'en' ? 'Old factory (secret base)' : '工廠廢墟（秘密基地）'}</b><br>${tr(['一樓：工坊', '二樓：辦公室', '頂樓：老闆的辦公室'][flOf(player.h + .8)])}`;
   const [rd] = nearestRoad(player.x, player.y);
   let t = `<b>📍 ${rd ? rd.name : ''}</b>`;
   if (rd) {
@@ -2202,11 +2366,11 @@ function whereText() {
       if (s < 0 && s > da) { da = s; a = X; } if (s >= 0 && s < db) { db = s; b = X; }
     }
     const other = X => X && [...X.names].filter(n => n !== rd.name).join(' / ');
-    if (a && b && Math.min(-da, db) > 9) t += `<br>${other(a)} 和 ${other(b)} 之間`;
-    else if (a && -da <= 9) t += `<br>路口：${other(a)}`;
-    else if (b && db <= 9) t += `<br>路口：${other(b)}`;
+    if (a && b && Math.min(-da, db) > 9) t += LANG === 'en' ? `<br>Between ${other(a)} and ${other(b)}` : `<br>${other(a)} 和 ${other(b)} 之間`;
+    else if (a && -da <= 9) t += LANG === 'en' ? `<br>Corner of ${other(a)}` : `<br>路口：${other(a)}`;
+    else if (b && db <= 9) t += LANG === 'en' ? `<br>Corner of ${other(b)}` : `<br>路口：${other(b)}`;
   }
-  return t + `<br>鏡頭朝 <b>${DIR_NAME[yawIdx()]}</b>（${TOUCH ? '⟳ ⟲' : 'Q / E'} 轉）`;
+  return t + (LANG === 'en' ? `<br>Camera facing <b>${DIR_NAME[yawIdx()]}</b> (${TOUCH ? '⟳ ⟲' : 'Q / E'} to turn)` : `<br>鏡頭朝 <b>${DIR_NAME[yawIdx()]}</b>（${TOUCH ? '⟳ ⟲' : 'Q / E'} 轉）`);
 }
 // 小地圖（北在上）
 const mini = document.getElementById('mini'), mc = mini.getContext('2d');
@@ -2228,7 +2392,8 @@ function drawMini() {
   mc.font = 'bold 11px "Microsoft JhengHei", sans-serif'; mc.textAlign = 'center'; mc.textBaseline = 'middle';
   for (const [l, t, col] of [[L.home, '家', '#3d8ff0'], [L.factory, '工廠', '#5d6b48'], [L.niu, '牛牛', '#1d1d1d'], [L.bodega, '店', '#c0392b']]) {
     const p = locPt(l), q = T(p[0], p[1]);
-    mc.fillStyle = col; mc.beginPath(); mc.roundRect(q[0] - 13, q[1] - 7, 26, 14, 4); mc.fill(); mc.fillStyle = '#fff'; mc.fillText(t, q[0], q[1] + .5);
+    const tt = tr(t), tw = Math.max(26, mc.measureText(tt).width + 8);
+    mc.fillStyle = col; mc.beginPath(); mc.roundRect(q[0] - tw / 2, q[1] - 7, tw, 14, 4); mc.fill(); mc.fillStyle = '#fff'; mc.fillText(tt, q[0], q[1] + .5);
   }
   if (OBJECTIVES[stage].at && !FAC.on) { const g = OBJECTIVES[stage].at(), q2 = T(g[0], g[1]); mc.fillStyle = '#ffc83a'; mc.strokeStyle = '#7a4a10'; mc.lineWidth = 2; mc.beginPath(); mc.arc(q2[0], q2[1], 6, 0, 7); mc.fill(); mc.stroke(); }
   // 小貓和鏡頭的方向
