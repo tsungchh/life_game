@@ -408,7 +408,7 @@ const FOLIAGE = [   // 秋天的威廉斯堡（十一月）
 const decorCache = new Map();
 function decor(sc) {
   if (decorCache.has(sc.id)) return decorCache.get(sc.id);
-  if (sc.interior) { const d = { trees: [], hydrants: [], bikes: [], manholes: [] }; decorCache.set(sc.id, d); return d; }
+  if (sc.interior) { const d = { trees: [], hydrants: [], bikes: [], manholes: [], perches: [], plats: [] }; decorCache.set(sc.id, d); return d; }
   const r = rng(sc.id * 29 + 11), sw = SC_W(sc);
   const lo = (sc.leftW + SIDEWALK + 3) * PX, hi = sw - (sc.rightW + SIDEWALK + 3) * PX;
   const d = { trees: [], hydrants: [], bikes: [], manholes: [] };
@@ -417,6 +417,23 @@ function decor(sc) {
   for (let x = lo + 30 + r() * 80; x < hi - 10; x += 200 + r() * 150) d.hydrants.push(x / PX);
   for (let x = lo + 15 + r() * 120; x < hi - 20; x += 140 + r() * 160) if (r() < .5) d.bikes.push({ x: x / PX, color: ['#2e6da4', '#c0392b', '#1e8449', '#e8b04a', '#f2efe6'][Math.floor(r() * 5)] });
   for (let x = lo + 40 + r() * 60; x < hi; x += 160 + r() * 120) d.manholes.push(x / PX);
+  // 可以跳上去的東西：老鼠出沒的地方放得比較密，讓貓可以一路跳著躲
+  d.perches = []; d.plats = [];
+  const busy = [...npcs, ...spots].filter(o => o.s === sc.id).map(o => o.x);
+  const perch = (x, kind, y) => {
+    if (x < fl || x > fr || busy.some(bx => Math.abs(bx - x) < 4) || d.perches.some(o => Math.abs(o.x - x) < 3.2)) return;
+    const k = depth(y), W = { can: 10, crates: 16, mailbox: 10, dumpster: 30 }[kind] * k / PX, top = { can: 17, crates: 13, mailbox: 21, dumpster: 22 }[kind] * k;
+    const o = { x, y, kind, k }; d.perches.push(o);
+    d.plats.push({ x0: x - W / 2, x1: x + W / 2, y0: y - 6, y1: y + 5, h: top, front: y + 4 });
+    if (kind === 'crates') d.plats.push({ x0: x - W * .1, x1: x + W * .45, y0: y - 6, y1: y + 5, h: top * 1.95, front: y + 4.5 });
+  };
+  const len = sc.len, KINDS = ['can', 'crates', 'mailbox', 'can', 'crates', 'can', 'mailbox', 'dumpster'];
+  const fl = sc.leftW + SIDEWALK + 2, fr = len - sc.rightW - SIDEWALK - 2;   // 只放在人行道上，不放在路口
+  const ratZone = [];
+  if (sc.street === 'Metropolitan Ave') ratZone.push([3, len - 3]);
+  else { if (has(sc.left, 'Metropolitan Ave')) ratZone.push([2, 26]); if (has(sc.right, 'Metropolitan Ave')) ratZone.push([len - 26, len - 2]); }
+  for (const [a, b] of ratZone) for (let x = a + r() * 3, i = 0; x < b; x += 7 + r() * 4, i++) perch(x, KINDS[Math.floor(r() * KINDS.length)], i % 2 ? 182 : 160);
+  for (let x = fl + 4 + r() * 20; x < fr; x += 28 + r() * 26) perch(x, KINDS[Math.floor(r() * KINDS.length)], r() < .7 ? 160 : 182);
   decorCache.set(sc.id, d);
   return d;
 }
@@ -596,6 +613,38 @@ function drawCat(x, y, p, dir, moving, t, k = 1, sit = false) {
   if (p.spots) for (const [sx, sy, r, c] of p.spots) { G.fillStyle = c; ell(sx, sy - bob, r, r * .8); }
   catHead(p, 10, -17 - bob, t);
   G.restore();
+}
+// 跳躍的動作：蹲低 → 扭屁股 → 伸長身體跳起來 → 落地壓扁一下
+function drawJumpCat(x, y, k) {
+  const j = player.jump, p = CAT[player.pal], dir = player.dir;
+  let sx = 1, sy = 1, rot = 0, mv = player.moving, tt = t, piv = x;
+  if (j && j.ph === 'crouch') { const q = Math.min(1, j.t / JUMP_T.crouch); sx = 1 + .1 * q; sy = 1 - .24 * q; rot = .07 * q * dir; mv = false; piv = x + 9 * k * dir; }
+  else if (j && j.ph === 'wiggle') { sx = 1.1; sy = .76; rot = (.07 + Math.sin(j.t * 40) * .07) * dir; mv = false; piv = x + 9 * k * dir; }
+  else if (j && j.ph === 'air') { const up = player.vz > 0; sx = up ? .9 : 1.02; sy = up ? 1.12 : .98; rot = (up ? -.3 : .2) * dir; mv = true; tt = .13; }
+  else if (j && j.ph === 'land') { const q = 1 - j.t / JUMP_T.land; sx = 1 + .14 * q; sy = 1 - .22 * q; mv = false; }
+  else if (player.sneak) sy = .8;
+  G.save(); G.translate(piv, y); G.rotate(rot); G.scale(sx, sy); G.translate(-piv, -y);
+  drawCat(x, y, p, dir, mv, tt, k, !j && player.idle > 1.2);
+  G.restore();
+}
+// 街上可以跳上去的東西
+function drawPerch(o) {
+  const c = bctx, k = o.k, x = Math.round(o.x * PX), y = o.y + 4;
+  const R = (rx, ry, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x + rx * k), Math.round(y - ry * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))); };
+  c.fillStyle = 'rgba(70,35,10,.22)'; c.beginPath(); c.ellipse(x, y, ({ can: 7, crates: 10, mailbox: 7, dumpster: 17 }[o.kind]) * k, 2.5 * k, 0, 0, 7); c.fill();
+  if (o.kind === 'can') {          // 鐵皮垃圾桶
+    R(-5, 16, 10, 16, '#8f969b'); for (const ry of [13, 8, 3]) R(-5, ry, 10, 1, '#70777c'); R(-3, 15, 1, 14, '#b4bbc0');
+    R(-6, 18, 12, 3, '#6f767a'); R(-2, 20, 4, 2, '#5a6064');
+  } else if (o.kind === 'crates') {   // 疊起來的木箱
+    R(-8, 13, 16, 13, '#9a7446'); R(-8, 13, 16, 2, '#b8915e'); R(-8, 7, 16, 1, '#6e4f2c'); R(-7, 12, 1, 11, '#6e4f2c'); R(6, 12, 1, 11, '#6e4f2c');
+    R(-2, 25, 10, 12, '#a8804e'); R(-2, 25, 10, 2, '#c49a64'); R(-1, 24, 1, 10, '#6e4f2c'); R(6, 24, 1, 10, '#6e4f2c'); R(-2, 19, 10, 1, '#6e4f2c');
+  } else if (o.kind === 'mailbox') {   // 藍色郵筒（沒有標誌）
+    R(-4, 3, 2, 3, '#24344f'); R(2, 3, 2, 3, '#24344f');
+    R(-5, 21, 10, 18, '#2c5c9e'); R(-4, 23, 8, 3, '#2c5c9e'); R(-3, 18, 6, 1, '#1e3f70'); R(-4, 11, 8, 1, '#1e3f70'); R(-3, 20, 1, 15, '#4a7ec0');
+  } else {                          // 綠色大垃圾箱
+    R(-15, 20, 30, 18, '#2f5e3a'); R(-15, 22, 30, 3, '#1c1c1c'); R(-16, 23, 32, 2, '#2a2a2a'); for (const rx of [-10, 0, 10]) R(rx, 18, 1, 14, '#244a2e');
+    R(-13, 3, 3, 3, '#222'); R(10, 3, 3, 3, '#222'); R(-6, 12, 12, 4, 'rgba(255,255,255,.12)');
+  }
 }
 function drawRat(x, y, dir, t, k = 1) {
   const bob = Math.abs(Math.sin(t * 14)) * 1.5;
@@ -1092,6 +1141,36 @@ ITEM(H_OFFICE, fz(10.4), c => { const x = fx(5.8), y0 = fz(7.4), y1 = fz(10.4); 
   for (const dx of [6, 24]) { E2(c, x + dx, y0 - 26, 6, 6, '#222'); E2(c, x + dx + 9, y0 - 26, 6, 6, '#222'); R2(c, x + dx, y0 - 27, 9, 2, '#444'); } });
 // 小房間的門口（從靠我們的這側出去）
 const HOME_EXITS = [[H_OFFICE, 4.7]];
+// 可以跳上去的地方：L0~L1（英尺）、前後範圍（像素）、高度（像素）
+const plat = (L0, L1, y0, y1, h, front) => ({ x0: fx(L0) / PX, x1: fx(L1) / PX, y0, y1, h, front: front || y1 });
+const WALL = (L0, L1, top) => plat(L0, L1, 150, 160, 156 - top, 160);   // 牆上的跳台：貼著後牆
+HOME.plats = [
+  plat(6, 11.4, fz(.1), fz(1.5), 24),                       // 電視櫃
+  plat(3.2, 5.4, fz(.3), fz(2.1), 20),                      // 藤椅
+  WALL(3.8, 5.0, 55),                                       // 藤編貓窩
+  ...[[2.4, 70, 2.2], [4.6, 54, 2.4], [7.4, 40, 2.6], [10.4, 40, 2.6], [12.8, 56, 2.2]].map(([L, y, w]) => WALL(L, L + w, y - 3)),   // 牆上的貓跳台
+  WALL(7.9, 10.5, 30),                                      // 雲朵貓窩
+  WALL(13.3, 14.9, 90), WALL(13.3, 14.9, 36),               // 劍麻貓抓柱的兩層
+  plat(3.9, 11.7, fz(8.6), fz(9.4), 40, fz(9.4)),           // L 型沙發的椅背
+  plat(2.6, 4, fz(7.2), fz(9.4), 38), plat(11.6, 13, fz(7.2), fz(9.4), 38),   // 沙發扶手
+  plat(1.1, 3, fz(3.4), fz(9.4), 21),                       // 白色沙發
+  plat(7.2, 10, fz(6), fz(6.8), 24),                        // 茶几
+  plat(15.5, 18.5, fz(2.2), fz(8.6), 34),                   // 餐桌
+  plat(14.6, 15.8, fz(3.6), fz(4.6), 20), plat(14.6, 15.8, fz(6.6), fz(7.6), 20),   // 椅子
+  plat(18.8, 20.1, fz(2.4), fz(8.2), 22),                   // 長凳
+  plat(15.3, 18.9, fz(.1), fz(1.5), 34),                    // 邊櫃
+  plat(13.2, 16, fz(10.4), fz(11.6), 18),                   // 玄關長凳
+  plat(21.6, 29.2, fz(.1), fz(1.9), 36),                    // 後面的流理台
+  plat(22.2, 24.6, fz(3.4), fz(6.8), 38),                   // L 型中島的短邊
+  plat(22.2, 29, fz(6.6), fz(8.6), 38),                     // L 型中島的長邊
+  ...[23.6, 25.8, 28].map(L => plat(L - .45, L + .45, fz(9.8) - 4, fz(9.8) + 3, 26)),   // 高腳椅
+  plat(30.1, 31.1, fz(8.8) - 4, fz(8.8) + 3, 30),          // 垃圾桶
+  plat(47, 53, fz(.5), fz(7.1), 22),                        // 床
+  WALL(46.9, 53.1, 88),                                     // 床頭板
+  plat(44.8, 45.5, fz(.2), fz(1.5), 11), plat(45.5, 46.2, fz(.2), fz(1.5), 22), plat(46.2, 46.9, fz(.2), fz(1.5), 34),   // 紙箱貓抓階梯
+  plat(54.6, 56, fz(.3), fz(1.7), 27),                      // 洗衣籃
+];
+H_OFFICE.plats = [plat(.3, 4.1, fz(.2), fz(2.2), 31), plat(5, 9.2, fz(.3), fz(2.7), 18), plat(5.8, 8.4, fz(7.4), fz(10.4), 20)];
 
 let mode = 'title', stage = 0, t = 0, clock = 0, invuln = 0, toast = null;
 const player = { s: HOME.id, x: HOME_START.x, y: HOME_START.y, dir: 1, moving: false, pal: 'mu', name: '小姆' };
@@ -1123,7 +1202,7 @@ const INTRO = [
   ['旁白', '▶ 影片回放 — 上午 10:00　Skillman Ave'],
   ['小姆', '（威廉斯堡教堂的十點鐘聲……這是出門的暗號！）'],
   ['小姆', '（從臥室的貓抓碗裡跳出來）走到客廳旁的大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！'],
-  ['提示', '←→ 走路，↑↓ 前後移動。走到大門前按空白鍵出門。到了街上，走到馬路最下緣按住 ↓ 可以過馬路；在路口按 ↑ 或 ↓ 可以轉彎。空白鍵 對話，Shift 潛行。'],
+  ['提示', '←→ 走路，↑↓ 前後移動。走到大門前按空白鍵出門。到了街上，走到馬路最下緣按住 ↓ 可以過馬路；在路口按 ↑ 或 ↓ 可以轉彎。空白鍵 對話，X（或附近沒東西時按空白鍵）跳：可以跳上貓跳台、中島、桌子，Shift 潛行。'],
 ];
 function homeScene() {
   say([
@@ -1138,7 +1217,7 @@ function homeScene() {
     ['旁白', '一陣沉默。要找到牛牛，就得往南穿越 Metropolitan Ave——而那裡被老鼠嚴密看守著。'],
     ['阿福', '我去吧！我以前見過的大風大浪可多了，這點小事難不倒我。'],
     ['旁白', '—— 現在由你操作阿福 ——'],
-    ['提示', '走到 Lorimer St 路口按 ↓ 轉進 Lorimer St 往南。靠近 Metropolitan Ave 時按住 Shift 潛行，看準老鼠巡邏的空檔！'],
+    ['提示', '走到 Lorimer St 路口按 ↓ 轉進 Lorimer St 往南。靠近 Metropolitan Ave 時按住 Shift 潛行，看準老鼠巡邏的空檔！也可以跳上垃圾桶、木箱、郵筒躲老鼠，站在高處老鼠就抓不到你！'],
   ], () => {
     stage = 4; followers = []; hist = [];
     player.pal = 'fu'; player.name = '阿福'; player.x += 2;
@@ -1249,6 +1328,7 @@ addEventListener('keydown', e => {
   audioStart();
   if (e.code === 'KeyM' && !e.repeat) toggleAudio();
   if (!e.repeat && ['Space', 'Enter', 'KeyE'].includes(e.code)) action();
+  if (!e.repeat && (e.code === 'KeyX' || e.code === 'KeyJ')) startJump();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
@@ -1262,6 +1342,7 @@ function holdButton(id, code) {
 }
 holdButton('bU', 'ArrowUp'); holdButton('bD', 'ArrowDown'); holdButton('bL', 'ArrowLeft'); holdButton('bR', 'ArrowRight');
 const tap = (id, fn) => document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audioStart(); fn(e.currentTarget); });
+const bA = document.getElementById('bA');
 tap('bA', el => { el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 120); action(); });
 tap('bS', el => { keys.ShiftLeft = !keys.ShiftLeft; el.classList.toggle('down', keys.ShiftLeft); });
 tap('bM', () => toggleAudio());
@@ -1308,7 +1389,7 @@ function action() {
   }
   if (FAC.on) { facAction(); return; }
   const n = nearestInteract();
-  if (!n) return;
+  if (!n) { startJump(); return; }
   if (n.kind) { n.dir = player.x < n.x ? -1 : 1; if (n.kind === 'cat') meow(n.pal === 'niu' ? .75 : 1.05); n.talk(); } else n.act();
 }
 
@@ -1320,6 +1401,7 @@ function enter(nav, y) {
   const s = SC[nav.to];
   player.s = nav.to;
   player.x = nav.at === 'left' ? 1.2 : s.len - 1.2;
+  player.z = 0; player.vz = 0; player.plat = null; player.jump = null;
   if (y !== undefined) player.y = y;
   hist = [];
   for (const n of npcs) if (n.s === player.s) { n.x = n.hx; n.y = n.hy; }
@@ -1331,6 +1413,45 @@ function inCorner(end) {
 function flash(msg) { toast = { msg, t: 2.2 }; }
 
 const SPEED = 11, SNEAK_SPEED = 4, YSPEED = 75;
+const JUMP_T = { crouch: .14, wiggle: .38, land: .14 }, GRAV = 560;
+player.z = 0; player.vz = 0; player.plat = null; player.jump = null;
+const scenePlats = sc => sc.interior ? (sc.plats || []) : decor(sc).plats;
+const onPlat = (p, x, y) => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1;
+function platUnder(sc, x, y, maxH) {
+  let best = null;
+  for (const p of scenePlats(sc)) if (p.h <= maxH + .01 && onPlat(p, x, y) && (!best || p.h > best.h)) best = p;
+  return best;
+}
+function startJump() {
+  if (mode !== 'play' || dlg || FAC.on) return;
+  if (player.jump && player.jump.ph !== 'land') return;
+  player.jump = { ph: 'crouch', t: 0 };
+}
+function landOn(p) {
+  player.z = p ? p.h : 0; player.plat = p; player.vz = 0; player.jump = { ph: 'land', t: 0 };
+  for (let i = 0; i < 5; i++) amb.parts.push({ kind: 'dust', x: player.x * PX + (Math.random() - .5) * 10, y: player.y - player.z, vx: (Math.random() - .5) * 20, vy: -4 - Math.random() * 6, r: 1.5 + Math.random() * 1.5, life: .5, max: .5 });
+  sLand();
+}
+function jumpStep(dt, sc) {
+  const j = player.jump;
+  if (!j || j.ph === 'land') {   // 站在家具上：走出邊緣就掉下去
+    if (player.plat && !onPlat(player.plat, player.x, player.y)) { player.plat = null; player.jump = { ph: 'air', t: 0 }; player.vz = 0; return; }
+    if (j && (j.t += dt) >= JUMP_T.land) player.jump = null;
+    return;
+  }
+  j.t += dt;
+  if (j.ph === 'crouch' && j.t >= JUMP_T.crouch) { j.ph = 'wiggle'; j.t = 0; }
+  else if (j.ph === 'wiggle' && j.t >= JUMP_T.wiggle) { j.ph = 'air'; j.t = 0; player.vz = Math.sqrt(2 * GRAV * (sc.interior ? 78 : 48)); player.plat = null; sHop(); }
+  else if (j.ph === 'air') {
+    const z0 = player.z;
+    player.vz -= GRAV * dt; player.z += player.vz * dt;
+    if (player.vz < 0) {
+      const p = platUnder(sc, player.x, player.y, z0);
+      if (p && p.h >= player.z) landOn(p); else if (player.z <= 0) landOn(null);
+    }
+  }
+}
+const charging = () => player.jump && (player.jump.ph === 'crouch' || player.jump.ph === 'wiggle');
 function update(dt) {
   t += dt;
   if (toast && (toast.t -= dt) <= 0) toast = null;
@@ -1358,16 +1479,20 @@ function update(dt) {
   const sneak = keys.ShiftLeft || keys.ShiftRight;
   const dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
   const dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
-  player.moving = !!(dx || dy); player.sneak = sneak;
+  const chg = charging(), air = player.jump && player.jump.ph === 'air';
+  player.moving = !chg && !!(dx || dy); player.sneak = sneak;
   player.idle = player.moving ? 0 : (player.idle || 0) + dt;
   const sp = sneak ? SNEAK_SPEED : SPEED;
-  player.x += dx * sp * (s.interior ? .6 : 1) * dt;
-  player.y = Math.max(Y_MIN, Math.min(Y_MAX, player.y + dy * YSPEED * (sneak ? .45 : 1) * dt));
+  const mv = chg ? 0 : air ? 1.15 : 1;
+  player.x += dx * sp * (s.interior ? .6 : 1) * dt * mv;
+  player.y = Math.max(Y_MIN, Math.min(Y_MAX, player.y + dy * YSPEED * (sneak ? .45 : 1) * dt * (chg ? 0 : air ? .6 : 1)));
   if (s.interior) player.x = Math.max(s.walk[0], Math.min(s.walk[1], player.x));
-  if (dx) player.dir = Math.sign(dx);
+  if (dx && !chg) player.dir = Math.sign(dx);
+  jumpStep(dt, s);
+  const grounded = player.z <= 0 && !player.jump;
 
   // 走出畫面左右 → 下一段街區
-  if (s.interior) { /* 室內沒有街區連接 */ }
+  if (s.interior || !grounded && player.x > 0 && player.x < s.len) { /* 室內沒有街區連接；跳在空中時不轉彎 */ }
   else if (player.x < 0) { if (s.nav.left) enter(s.nav.left); else { player.x = 0; flash('再往前就出了地圖範圍'); } }
   else if (player.x > s.len) { if (s.nav.right) enter(s.nav.right); else { player.x = s.len; flash('再往前就出了地圖範圍'); } }
   else {
@@ -1403,7 +1528,7 @@ function update(dt) {
     if (n.moving) { const k = Math.min(d, 2.5 * dt) / d; n.x += ex * k; n.y += ey * k * PX; if (Math.abs(ex) > .05) n.dir = Math.sign(ex); }
   }
 
-  if (!invuln) for (const r of rats) if (r.s === player.s) {
+  if (!invuln && player.z < 10) for (const r of rats) if (r.s === player.s) {
     if (Math.hypot(r.x - player.x, (r.y - player.y) / PX) < (sneak ? SEE_SNEAK : SEE)) { caught(); return; }
   }
   if (stage === 2 && player.s === L.factory.s && Math.abs(player.x - L.factory.x) < 4) facStart();
@@ -1699,6 +1824,8 @@ function meow(p = 1) {
   g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.06, now + .04); g.gain.exponentialRampToValueAtTime(.0001, now + .42);
   o.connect(f); f.connect(g); g.connect(AU.sfx); o.start(now); o.stop(now + .45);
 }
+function sHop() { if (!sfxOK()) return; const n = AU.ac.currentTime, o = tone(260, n, .16, 'triangle', .05, AU.sfx, .005); o.frequency.exponentialRampToValueAtTime(620, n + .12); }
+function sLand() { if (!sfxOK()) return; noise(AU.ac.currentTime, .08, .1, 500, 'lowpass'); }
 function honk() { if (!sfxOK()) return; const n = AU.ac.currentTime; for (const d of [0, .22]) { tone(392, n + d, .16, 'square', .025, AU.sfx); tone(466, n + d, .16, 'square', .02, AU.sfx); } }
 function flap() { if (!sfxOK()) return; const n = AU.ac.currentTime; for (let i = 0; i < 5; i++) noise(n + i * .07, .05, .05, 1300, 'bandpass'); }
 function chirp() {
@@ -1751,6 +1878,7 @@ function render() {
   const sprite = (x, y, fn) => outlined(x, y, fn);
   const introOwners = dlg && dlg.src === INTRO && dlg.i < 5;   // 開場：主人下班回家看影片
   for (const tr of decor(s).trees) add(null, tr.x, CURB - 1, 0, () => drawTree(tr));
+  for (const pc of decor(s).perches) add(null, pc.x, pc.y + 4, 0, () => drawPerch(pc));
   if (s.interior) for (const it of s.items) add(null, 0, it.by, 0, it.draw);
   if (player.s === L.car.s) add(null, L.car.x, ROAD + 7, 0, () => drawCarSide(bctx, Math.round(L.car.x * PX - 15), ROAD + 6, '#f4f4f4'));
   if (player.s === L.tree.s) add(null, L.tree.x, CURB - 1, 0, () => drawTree({ x: L.tree.x, pal: FOLIAGE[0], ph: 1, size: 18 }));
@@ -1791,15 +1919,19 @@ function render() {
       bctx.fillStyle = 'rgba(255,60,48,.13)'; bctx.beginPath(); bctx.ellipse(r.x * PX, r.y, SEE * PX, SEE * PX * .55, 0, 0, 7); bctx.fill();
       sprite(r.x * PX, r.y, (x, y) => drawRat(x, y, Math.sign(r.v), t, depth(r.y) * SPR));
     });
-    add(player.name, player.x, player.y, 28, () => {
-      if (invuln && Math.floor(t * 10) % 2) return;
-      const k = depth(player.y) * SPR;
-      sprite(player.x * PX, player.y, (x, y) => {
-        if (player.sneak && PASS === 'body') { G.save(); G.translate(x, y); G.scale(1, .8); G.translate(-x, -y); }
-        drawCat(x, y, CAT[player.pal], player.dir, player.moving, t, k, player.idle > 1.2);
-        if (player.sneak && PASS === 'body') G.restore();
-      });
-    });
+    {   // 小姆（會跳：站在家具上時要畫在家具前面）
+      const z = player.z, under = platUnder(s, player.x, player.y, z), sz = under ? under.h : 0;
+      let sortY = player.y;
+      for (const p of scenePlats(s)) if (p.h <= z + .01 && onPlat(p, player.x, player.y)) sortY = Math.max(sortY, p.front + .5);
+      ents.push({ y: sortY, draw: () => {
+        if (invuln && Math.floor(t * 10) % 2) return;
+        const k = depth(player.y) * SPR, px = player.x * PX;
+        const lift = Math.min(1, (z - sz) / 70);
+        bctx.fillStyle = `rgba(70,35,10,${.25 * (1 - lift * .5)})`; bctx.beginPath(); bctx.ellipse(px, player.y - sz, 12 * k * (1 - lift * .4), 4 * k * (1 - lift * .4), 0, 0, 7); bctx.fill();
+        outlined(px, player.y - z, (x, y) => { if (PASS !== 'shadow') drawJumpCat(x, y, k); });
+      } });
+      entScreen.push({ who: player.name, x: player.x * PX - camX, y: player.y - z - 28 * depth(player.y) - CAMY });
+    }
   } else if (title) {
     // 標題畫面：三隻貓坐在人行道上看著街道
     const cx = (camX + BW / 2) / PX;
@@ -1851,6 +1983,7 @@ function render() {
   const U = Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
   W /= U; H /= U; Z /= U; ctx.save(); ctx.scale(U, U);
   if (title) renderTitle();
+  if (TOUCH) { const lab = !title && !dlg && !FAC.on && !nearestInteract() ? '跳' : 'A'; if (bA.textContent !== lab) bA.textContent = lab; }
   else { if (FAC.on) facHints(); else { renderTalk(); renderHints(s); } if (!(FAC.on && FAC.cine)) renderHUD(s); if (dlg) renderDialog(); }
   ctx.restore(); W = sW; H = sH; Z = sZ;
   if (TOUCH && H > W) {   // 直的拿手機
@@ -1900,6 +2033,9 @@ function renderHints(s) {
     const dx = (fx(20.4) - camX) * Z;
     if (dx < 0) chip('◀ 大門', 16, H * .45, 'rgba(255,90,54,.92)', '#fff', 'left');
     else if (dx > W) chip('大門 ▶', W - 16, H * .45, 'rgba(255,90,54,.92)', '#fff', 'right');
+  }
+  if (player.z >= 10 && rats.some(r => r.s === player.s && Math.abs(r.x - player.x) < 7)) {   // 站在高處，老鼠抓不到
+    const e = entScreen.find(e => e.who === player.name); if (e) chip('安全！老鼠爬不上來', e.x * Z, (e.y - 6) * Z, 'rgba(31,111,62,.92)');
   }
   if (toast) chip(toast.msg, W / 2, H * .2, 'rgba(255,90,54,.92)');
 }
@@ -1954,7 +2090,7 @@ function renderHUD(s) {
   if (TOUCH) return;   // 手機有觸控按鈕，不顯示鍵盤說明
   ctx.fillStyle = 'rgba(40,24,14,.7)'; ctx.fillRect(0, H - 30, W, 30);
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff3d6'; ctx.font = '14px "Microsoft JhengHei", sans-serif';
-  ctx.fillText(FAC.on ? '←→ 走路 · 在樓梯口按 ↑↓ 上下樓 · 空白鍵 調查 / 對話 · Shift 潛行 · Z 放大 · M 聲音' : '←→ 沿街走 · ↑↓ 前後 / 路口轉彎 / 按住↓過馬路 · 空白鍵 對話 · Shift 潛行 · Z 放大 · M 聲音', 14, H - 14);
+  ctx.fillText(FAC.on ? '←→ 走路 · 在樓梯口按 ↑↓ 上下樓 · 空白鍵 調查 / 對話 · Shift 潛行 · Z 放大 · M 聲音' : '←→ 沿街走 · ↑↓ 前後 / 路口轉彎 / 按住↓過馬路 · 空白鍵 對話 · X 跳 · Shift 潛行 · Z 放大 · M 聲音', 14, H - 14);
   ctx.textAlign = 'right'; ctx.fillText('地圖 ' + MD.attribution, W - 14, H - 14);
 }
 
