@@ -29,7 +29,7 @@
   #bA { right: calc(16px + env(safe-area-inset-right)); bottom: calc(14px + var(--b) * .35); width: calc(var(--b) * 1.35); height: calc(var(--b) * 1.35); border-radius: 50%; font-size: calc(var(--b) * .5); }
   #bS { right: calc(26px + var(--b) * 1.35 + env(safe-area-inset-right)); bottom: 14px; font-size: calc(var(--b) * .26); }
   #bF { right: calc(26px + var(--b) * 1.35 + env(safe-area-inset-right)); bottom: calc(24px + var(--b)); font-size: calc(var(--b) * .26); }
-  #bZ { left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); width: calc(var(--b) * 1.3); height: calc(var(--b) * .72); font-size: calc(var(--b) * .26); }
+  #bZ { left: calc(14px + env(safe-area-inset-left)); top: calc(86px + env(safe-area-inset-top)); width: calc(var(--b) * 1.3); height: calc(var(--b) * .72); font-size: calc(var(--b) * .26); }
   #bM { right: calc(16px + env(safe-area-inset-right)); bottom: calc(24px + var(--b) * 1.7); font-size: calc(var(--b) * .3); }
 </style>
 </head>
@@ -60,6 +60,12 @@ if (!window.MAP_DATA || !window.SCENES) {
   throw new Error('data missing');
 }
 const MD = window.MAP_DATA, SC = window.SCENES;
+// 舊手機（iOS 15 以前、舊版 Android 瀏覽器）沒有 roundRect：自己補一個，不然對話框、地圖、提示都畫不出來
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+  r = Math.max(0, Math.min(typeof r === 'number' ? r : (r && r[0]) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+  this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+  this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+};
 
 /* ---------- canvas：低解析度畫面放大，做出像素感 ---------- */
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -1981,7 +1987,7 @@ function render() {
   ctx.drawImage(buf, 0, -CAMY * Z, BW * Z, BH * Z);
   vignette();
   // 小螢幕（手機）把介面縮小
-  const U = Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
+  const U = TOUCH ? Math.max(.74, Math.min(1, H / 520, W / 900)) : Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
   W /= U; H /= U; Z /= U; ctx.save(); ctx.scale(U, U);
   if (TOUCH && TOUCH_EL.classList.contains('on') === title) TOUCH_EL.classList.toggle('on', !title);   // 標題畫面先不顯示按鈕
   if (TOUCH) { const lab = !title && !dlg && !FAC.on && !nearestInteract() ? '跳' : 'A'; if (bA.textContent !== lab) bA.textContent = lab; }
@@ -2958,10 +2964,18 @@ function facHints() {
 }
 
 let last = performance.now();
+let loopErr = null;
 function loop(now) {
+  requestAnimationFrame(loop);   // 先排下一幀：就算這一幀出錯，遊戲也不會整個停住
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  update(dt); render();
-  requestAnimationFrame(loop);
+  try { update(dt); render(); }
+  catch (e) { if (!loopErr) console.error(e); loopErr = e; }
+  if (loopErr) {   // 把錯誤印在畫面上，手機上也能截圖回報
+    ctx.setTransform(devicePixelRatio || 1, 0, 0, devicePixelRatio || 1, 0, 0);
+    ctx.fillStyle = 'rgba(160,20,10,.85)'; ctx.fillRect(0, H - 24, W, 24);
+    ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('出錯了（請截圖回報）：' + String(loopErr && loopErr.message).slice(0, 120), 8, H - 12);
+  }
 }
 requestAnimationFrame(loop);
 </script>
