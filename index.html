@@ -1125,22 +1125,6 @@ const INTRO = [
   ['小姆', '（從臥室的貓抓碗裡跳出來）走到客廳旁的大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！'],
   ['提示', '←→ 走路，↑↓ 前後移動。走到大門前按空白鍵出門。到了街上，走到馬路最下緣按住 ↓ 可以過馬路；在路口按 ↑ 或 ↓ 可以轉彎。空白鍵 對話，Shift 潛行。'],
 ];
-function factoryScene() {
-  say([
-    ['小姆', '你們好慢！我又是第一名！'],
-    ['阿福', '你這樣跑，總有一天會被路上的人類抓走！'],
-    ['胖橘', '今天要做什麼啊？我家阿罵要準備一條魚給我吃，我得早點回去。'],
-    ['小姆', '你們看，羅傑跟小乖幫我戴了這個東西。'],
-    ['胖橘', '挺好看的啊，很有家貓的感覺，哈哈。'],
-    ['旁白', '突然，一樓傳來一陣急促的爪子刮地聲——那是貓咪全速奔跑時才會發出的聲音……'],
-    ['旁白', '兩隻三花貓被二十幾隻巨大的紐約地鐵鼠追著跑了出來！'],
-    ['阿福', '哈————！！（阿福把尾巴高高舉起，擋在老鼠面前）'],
-    ['小姆', '（趁老鼠被阿福吸引，悄悄溜到三花貓旁邊）快跟我走，上面有秘密通道！'],
-    ['三花貓', '拜託你們了……這幾個月老鼠一直攻擊我們，我們是最後的兩隻貓了。'],
-    ['胖橘', '門交給我！（用巨大的身體把門關上，推石頭堵住）'],
-    ['小姆', '秘密基地不安全了，大家先回我家頂樓！'],
-  ], () => { stage = 3; followers.push({ pal: 'hua' }, { pal: 'hua2' }); });
-}
 function homeScene() {
   say([
     ['小姆', '這裡應該安全了。以後我們改在這裡聚會吧。'],
@@ -1322,6 +1306,7 @@ function action() {
     if (dlg.i >= dlg.lines.length) { const f = dlg.onDone; dlg = null; f && f(); }
     return;
   }
+  if (FAC.on) { facAction(); return; }
   const n = nearestInteract();
   if (!n) return;
   if (n.kind) { n.dir = player.x < n.x ? -1 : 1; if (n.kind === 'cat') meow(n.pal === 'niu' ? .75 : 1.05); n.talk(); } else n.act();
@@ -1358,12 +1343,14 @@ function update(dt) {
   }
   for (const r of rats) r.y = Math.max(Y_MIN + 6, Math.min(Y_MAX - 4, r.y0 + Math.sin(t * r.vy + r.ph) * 22));
   if (mode !== 'play') return;
+  if (FAC.on) facUpdate(dt);
   if (dlg) {
     const before = Math.floor(dlg.chars / 2); dlg.chars += dt * 40;
     const line = dlg.lines[dlg.i];
     if (Math.floor(dlg.chars / 2) > before && dlg.chars < line[1].length) blip(line[0]);
     return;
   }
+  if (FAC.on) return;
   clock += dt;
   invuln = Math.max(0, invuln - dt);
 
@@ -1419,7 +1406,7 @@ function update(dt) {
   if (!invuln) for (const r of rats) if (r.s === player.s) {
     if (Math.hypot(r.x - player.x, (r.y - player.y) / PX) < (sneak ? SEE_SNEAK : SEE)) { caught(); return; }
   }
-  if (stage === 2 && player.s === L.factory.s && Math.abs(player.x - L.factory.x) < 4) factoryScene();
+  if (stage === 2 && player.s === L.factory.s && Math.abs(player.x - L.factory.x) < 4) facStart();
 
 }
 function caught() {
@@ -1681,6 +1668,7 @@ function musicTick() {
   const ac = AU.ac;
   while (AU.next < ac.currentTime + .25) {
     const i = AU.step, when = AU.next, bar = (i >> 3) % 4, pos = i % 8, ch = CHORDS[bar];
+    if (FAC.tense) { tenseTick(i, when); AU.next += STEP * .6; AU.step++; continue; }
     if (pos === 0) {
       for (const n of ch) tone(midi(n), when, STEP * 8.5, 'sine', .028, AU.music, .5);
       tone(midi(BASS[bar]), when, STEP * 3.5, 'triangle', .1);
@@ -1744,6 +1732,7 @@ function render() {
   G = bctx;
   bctx.setTransform(Q, 0, 0, Q, 0, 0);
   bctx.imageSmoothingEnabled = false;
+  if (FAC.on) facWorld(); else {   // 工廠廢墟有自己的畫面
   bctx.fillStyle = '#5b5b60'; bctx.fillRect(0, 0, BW, BH);
   if (!s.interior) drawSkyline(bctx, s, camX);
   const cx0 = Math.round(-camX * Q) / Q;
@@ -1854,6 +1843,7 @@ function render() {
     bctx.restore();
   }
 
+  }
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(buf, 0, -CAMY * Z, BW * Z, BH * Z);
   vignette();
@@ -1861,7 +1851,7 @@ function render() {
   const U = Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
   W /= U; H /= U; Z /= U; ctx.save(); ctx.scale(U, U);
   if (title) renderTitle();
-  else { renderTalk(); renderHints(s); renderHUD(s); if (dlg) renderDialog(); }
+  else { if (FAC.on) facHints(); else { renderTalk(); renderHints(s); } if (!(FAC.on && FAC.cine)) renderHUD(s); if (dlg) renderDialog(); }
   ctx.restore(); W = sW; H = sH; Z = sZ;
   if (TOUCH && H > W) {   // 直的拿手機
     ctx.fillStyle = 'rgba(30,18,10,.88)'; ctx.fillRect(0, 0, W, H);
@@ -1939,10 +1929,10 @@ function renderHUD(s) {
   ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff'; ctx.fillText(`REC  ${timeStr}`, 44, 31);
   ctx.font = '13px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-  ctx.fillStyle = '#fff3d6'; ctx.fillText(s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· 面向${COMPASS[s.face]}`, 22, 56);
-  ctx.fillStyle = '#ffd27a'; ctx.fillText('目標：' + (s.interior && OBJECTIVES[stage].at && OBJECTIVES[stage].at.s !== HOME.id ? '走到餐廳旁的黑色大門出門 → ' : '') + OBJECTIVES[stage].text, 22, 80);
+  ctx.fillStyle = '#fff3d6'; ctx.fillText(FAC.on ? '📍 工廠廢墟（秘密基地）· ' + FLOOR_NAME[FAC.A.mu.fl] : s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· 面向${COMPASS[s.face]}`, 22, 56);
+  ctx.fillStyle = '#ffd27a'; ctx.fillText('目標：' + (FAC.on ? touchText(FAC.obj) : (s.interior && OBJECTIVES[stage].at && OBJECTIVES[stage].at.s !== HOME.id ? '走到餐廳旁的黑色大門出門 → ' : '') + OBJECTIVES[stage].text), 22, 80);
 
-  if (!s.interior) {
+  if (!s.interior && !FAC.on) {
   const mx = W - MMW - 14, my = 14;
   ctx.fillStyle = 'rgba(58,34,20,.8)'; ctx.beginPath(); ctx.roundRect(mx - 6, my - 6, MMW + 12, MMH + 26, 8); ctx.fill();
   ctx.drawImage(mm, mx, my);
@@ -1964,7 +1954,7 @@ function renderHUD(s) {
   if (TOUCH) return;   // 手機有觸控按鈕，不顯示鍵盤說明
   ctx.fillStyle = 'rgba(40,24,14,.7)'; ctx.fillRect(0, H - 30, W, 30);
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff3d6'; ctx.font = '14px "Microsoft JhengHei", sans-serif';
-  ctx.fillText('←→ 沿街走 · ↑↓ 前後 / 路口轉彎 / 按住↓過馬路 · 空白鍵 對話 · Shift 潛行 · Z 放大 · M 聲音', 14, H - 14);
+  ctx.fillText(FAC.on ? '←→ 走路 · 在樓梯口按 ↑↓ 上下樓 · 空白鍵 調查 / 對話 · Shift 潛行 · Z 放大 · M 聲音' : '←→ 沿街走 · ↑↓ 前後 / 路口轉彎 / 按住↓過馬路 · 空白鍵 對話 · Shift 潛行 · Z 放大 · M 聲音', 14, H - 14);
   ctx.textAlign = 'right'; ctx.fillText('地圖 ' + MD.attribution, W - 14, H - 14);
 }
 
@@ -2026,6 +2016,807 @@ function renderTitle() {
     ctx.fillStyle = '#fff3d6'; ctx.fillText(TOUCH ? '點一下畫面開始' : '按空白鍵開始', W / 2, H * .86);
   }
   ctx.fillStyle = 'rgba(255,243,214,.75)'; ctx.font = '12px sans-serif'; ctx.fillText('地圖資料 ' + MD.attribution + (TOUCH ? '　·　♪ 開關聲音' : '　·　M 開關聲音'), W / 2, H - 16);
+}
+
+/* =========================================================
+   工廠廢墟（秘密基地）：三層樓的剖面圖 + 三花貓被鼠黨追殺的動畫
+   一樓：打鐵、木工、陶藝的工坊　二樓：辦公室　頂樓：老闆辦公室（長成大樹的盆栽）
+   ========================================================= */
+const FW = 660;                         // 工廠剖面的寬度（內部像素）
+const FF = [258, 176, 96];              // 每層樓的地板（腳踩的高度）
+const STAIRS = [{ lo: 0, hi: 1, xb: 520, xt: 600 }, { lo: 1, hi: 2, xb: 140, xt: 60 }];
+const FRANGE = [[24, 640], [128, 640], [52, 636]];
+const SDOOR = 542;                      // 二樓樓梯間的門
+const TREE_X = 172, TREE2_X = 565, MYTREE_X = 440, HOLE_X = 505;
+const FLOOR_NAME = ['一樓 · 工坊', '二樓 · 辦公室', '頂樓 · 老闆辦公室'];
+const FAC = { on: false, list: [], A: {}, rats: [], fx: [], barks: [], cap: null, followers: [], trail: [], t: 0, cam: 40, focus: null,
+  fade: 0, fadeT: 0, shake: 0, control: false, cine: true, fast: false, tense: false, d1: 0, door1: 0, d2: 0, door2: 0, rock: null,
+  bang: 0, co: null, w: null, phase: '', obj: '', seen: new Set(), pc: { st: null, sp: 0 }, target: null, bg: null, bgQ: 0 };
+
+const FAC_HS = [
+  { fl: 0, x: 104, label: '火爐和鐵砧', lines: [['小姆', '（打鐵的火爐和鐵砧。一百年前，Skillman Ave 住滿了從義大利來的工匠：打鐵的、做木工的、做陶的。）']] },
+  { fl: 0, x: 202, label: '木工台', lines: [['小姆', '（鋸子、刨刀、夾鉗都還掛在牆上，好像師傅只是出去吃個午餐。）']] },
+  { fl: 0, x: 330, label: '陶藝桌', lines: [['小姆', '（拉坏機和一排排陶罐。摔破的罐子裡長出了小草。）']] },
+  { fl: 0, x: 412, label: '大機器', lines: [['小姆', '（這座工廠以前一年 365 天有 340 天都在運作。現在齒輪全都鏽住了。）']] },
+  { fl: 0, x: 618, label: '燒陶的窯', lines: [['小姆', '（燒陶的窯。裡面黑黑的，聞起來還有一點灰燼的味道。）']] },
+  { fl: 1, x: 182, label: '打字機', lines: [['小姆', '（二樓是一間間的辦公室。打字機上還夾著一張泛黃的訂單：「鐵門把 200 個」。）']] },
+  { fl: 1, x: 392, label: '會計室', lines: [['小姆', '（牆上的月曆停在 1925 年 6 月。帳本上的數字一頁比一頁大，以前生意一定很好。）']] },
+  { fl: 2, x: 262, label: '老闆的辦公桌', lines: [['小姆', '（頂樓是老闆的辦公室，又大又寬敞。桌上的綠色檯燈，以前一定每天都亮到很晚。）']] },
+  { fl: 2, x: TREE_X, label: '大樹', lines: [['小姆', '（當年老闆的盆栽，一百年後長成了大樹，把屋頂都撐破了。抓著樹幹可以一路爬到屋頂。）']] },
+  { fl: 2, x: MYTREE_X, label: '小姆的小樹', scratch: true, lines: [['小姆', '這是我最喜歡的小樹！每次來都要先抓個過癮。']] },
+];
+
+/* ---------- 背景（畫一次，快取） ---------- */
+function facBG() {
+  if (FAC.bg && FAC.bgQ === Q) return FAC.bg;
+  const cv2 = document.createElement('canvas'); cv2.width = FW * Q; cv2.height = BH * Q;
+  const c = cv2.getContext('2d'); c.setTransform(Q, 0, 0, Q, 0, 0);
+  const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const E = (x, y, rx, ry, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); };
+  const r = rng(1911);
+  // 天空和遠方的城市
+  const sky = c.createLinearGradient(0, 0, 0, 26); sky.addColorStop(0, '#8fc0e0'); sky.addColorStop(1, '#d8e6e8');
+  c.fillStyle = sky; c.fillRect(0, 0, FW, 26);
+  for (let x = 0; x < FW; x += 14 + Math.floor(r() * 20)) R(x, 8 + r() * 10, 10 + r() * 16, 20, 'rgba(120,140,160,.45)');
+  // ---- 牆面 ----
+  // 頂樓：褪色的壁紙 + 木頭護牆板
+  R(0, 26, FW, 62, '#8a7656');
+  for (let y = 30; y < 70; y += 8) for (let x = (y / 8 % 2) * 6; x < FW; x += 12) E(x, y, 1.5, 2, 'rgba(60,40,20,.18)');
+  R(0, 70, FW, 18, '#5e3f2a'); R(0, 70, FW, 2, '#7a5538');
+  for (let x = 4; x < FW; x += 26) { R(x, 74, 20, 11, 'rgba(0,0,0,.12)'); R(x, 74, 20, 1, 'rgba(255,220,170,.12)'); }
+  for (const [px, py, pw, ph] of [[120, 32, 22, 16], [470, 40, 18, 22], [606, 30, 14, 12]]) {   // 剝落露出磚塊
+    R(px, py, pw, ph, '#8e4a36'); for (let y = py + 2; y < py + ph; y += 3) R(px, y, pw, 1, 'rgba(50,20,10,.35)');
+  }
+  // 二樓：辦公室的灰泥牆 + 墨綠色牆裙
+  R(0, 103, FW, 65, '#b2a386'); R(0, 140, FW, 28, '#6f7f6c'); R(0, 139, FW, 2, '#4f5c4c');
+  for (let i = 0; i < 26; i++) { const x = r() * FW, y = 106 + r() * 30; R(x, y, 1, 4 + r() * 10, 'rgba(90,70,40,.25)'); }   // 水漬
+  for (const [px, py, pw, ph] of [[296, 108, 18, 12], [60, 120, 22, 14]]) { R(px, py, pw, ph, '#8e4a36'); for (let y = py + 2; y < py + ph; y += 3) R(px, y, pw, 1, 'rgba(50,20,10,.35)'); }
+  // 一樓：紅磚牆，燻黑
+  R(0, 183, FW, 67, '#7c4a38');
+  for (let y = 185, row = 0; y < 250; y += 4, row++) { R(0, y, FW, 1, 'rgba(40,18,10,.35)'); for (let x = (row % 2) * 4; x < FW; x += 8) R(x, y - 3, 1, 3, 'rgba(40,18,10,.22)'); }
+  const soot = c.createRadialGradient(100, 200, 4, 100, 210, 60); soot.addColorStop(0, 'rgba(20,15,12,.6)'); soot.addColorStop(1, 'rgba(20,15,12,0)');
+  c.fillStyle = soot; c.fillRect(30, 183, 140, 70);
+  // ---- 窗戶 ----
+  const grid = (x, y, w, h, broken) => {
+    R(x - 2, y - 2, w + 4, h + 4, '#2a2622');
+    const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#cfe4ee'); g.addColorStop(1, '#9fc0cc');
+    c.fillStyle = g; c.fillRect(x, y, w, h);
+    for (let yy = y; yy < y + h; yy += 7) for (let xx = x; xx < x + w; xx += 7) {
+      const v = r(); if (v < broken) R(xx + 1, yy + 1, 5, 5, '#3c4a44'); else if (v < broken + .25) R(xx + 1, yy + 1, 5, 5, 'rgba(120,110,80,.35)');
+    }
+    for (let xx = x; xx <= x + w; xx += 7) R(xx, y, 1, h, '#2a2622');
+    for (let yy = y; yy <= y + h; yy += 7) R(x, yy, w, 1, '#2a2622');
+  };
+  const arch = (x, w, y0, y1) => {   // 頂樓的大拱窗
+    c.save(); c.beginPath(); c.moveTo(x, y1); c.lineTo(x, y0 + w / 2); c.arc(x + w / 2, y0 + w / 2, w / 2, Math.PI, 0); c.lineTo(x + w, y1); c.closePath(); c.clip();
+    grid(x, y0, w, y1 - y0, .12); c.restore();
+    c.strokeStyle = '#2a2622'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y1); c.lineTo(x, y0 + w / 2); c.arc(x + w / 2, y0 + w / 2, w / 2, Math.PI, 0); c.lineTo(x + w, y1); c.stroke();
+    R(x - 4, y1, w + 8, 3, '#d8c8a8');
+  };
+  arch(238, 52, 32, 72); arch(330, 52, 32, 72);
+  for (const x of [182, 252, 402]) grid(x, 110, 34, 26, .2);
+  grid(288, 188, 84, 42, .25);
+  // 藤蔓
+  const vine = (x, y0, len) => { for (let i = 0; i < len; i++) { const yy = y0 + i * 3, xx = x + Math.sin(i * .7) * 3; R(xx, yy, 1, 3, '#3f6a32'); if (i % 2) E(xx + (i % 4 ? 2 : -2), yy + 1, 2, 1.4, '#5a8a44'); } };
+  vine(236, 28, 14); vine(388, 28, 10); vine(296, 26, 9); vine(100, 104, 8); vine(470, 184, 12);
+  // ---- 樓梯（在後面的牆邊） ----
+  for (const st of STAIRS) {
+    const y0 = FF[st.lo] - 5, y1 = FF[st.hi] - 5, n = Math.round((y0 - y1) / 6);
+    c.strokeStyle = '#2b2725'; c.lineWidth = 3; c.beginPath(); c.moveTo(st.xb, y0 + 3); c.lineTo(st.xt, y1 + 3); c.stroke();
+    for (let i = 0; i < n; i++) { const p = i / n; R(st.xb + (st.xt - st.xb) * p - 4, y0 - (y0 - y1) * p - 1, 9, 2, '#6a5e52'); }
+    c.strokeStyle = '#4a4440'; c.lineWidth = 1; c.beginPath(); c.moveTo(st.xb, y0 - 16); c.lineTo(st.xt, y1 - 16); c.stroke();
+    for (let i = 0; i <= 6; i++) { const p = i / 6, x = st.xb + (st.xt - st.xb) * p, y = y0 - (y0 - y1) * p; R(x, y - 16, 1, 16, '#4a4440'); }
+  }
+  // ---- 地板 ----
+  const floor = (fl, top, face) => {
+    const y = FF[fl];
+    R(0, y - 8, FW, 9, top);
+    if (fl === 0) { for (let i = 0; i < 30; i++) R(r() * FW, y - 7 + r() * 7, 6 + r() * 14, 1, 'rgba(40,30,20,.25)'); }
+    else if (fl === 1) { for (let x = 0; x < FW; x += 9) R(x, y - 8, 1, 9, 'rgba(40,24,12,.35)'); for (let i = 0; i < 12; i++) R(r() * FW, y - 8, 9, 9, 'rgba(30,20,10,.25)'); }
+    else { for (let x = 0; x < FW; x += 6) for (let k = 0; k < 3; k++) R(x + (k % 2) * 3, y - 8 + k * 3, 3, 1, 'rgba(50,28,14,.4)'); }
+    R(0, y + 1, FW, 6, face); R(0, y + 1, FW, 1, 'rgba(255,240,210,.18)');
+    for (let x = 10; x < FW; x += 23 + r() * 20) R(x, y + 5, 2 + r() * 4, 2, 'rgba(0,0,0,.35)');
+  };
+  floor(0, '#8a8476', '#3b3028'); R(0, 265, FW, 5, '#2a221c');
+  floor(1, '#7a5a3c', '#4a3c32'); floor(2, '#8a5e3c', '#4a3c32');
+  // 鋼筋外露
+  for (const fl of [1, 2]) for (let x = 30; x < FW; x += 70 + r() * 40) { R(x, FF[fl] + 6, 1, 3 + r() * 4, '#6a4a3a'); }
+  // 破洞（頂樓 → 二樓 → 一樓），上面架著一塊木板
+  for (const fl of [1, 2]) {
+    const y = FF[fl];
+    c.fillStyle = '#16110e'; c.beginPath(); c.moveTo(HOLE_X - 18, y - 8);
+    for (let i = 0; i <= 8; i++) c.lineTo(HOLE_X - 18 + i * 4.5, y - 8 + (i % 2 ? 2 : 0));
+    for (let i = 8; i >= 0; i--) c.lineTo(HOLE_X - 18 + i * 4.5 + (i % 3) - 1, y + 7 - (i % 2 ? 3 : 0));
+    c.fill();
+    R(HOLE_X - 12, y + 6, 1, 6, '#5a4a3a'); R(HOLE_X + 9, y + 6, 1, 9, '#5a4a3a');
+    c.save(); c.translate(HOLE_X + 14, y + 7); c.rotate(1.1); R(0, 0, 14, 3, '#6a4a2e'); c.restore();
+    R(HOLE_X - 26, y - 3, 52, 3, '#a8845a'); R(HOLE_X - 26, y - 3, 52, 1, '#c8a47a'); R(HOLE_X - 22, y - 2, 1, 1, '#333'); R(HOLE_X + 20, y - 2, 1, 1, '#333');
+  }
+  // 一樓破洞下的碎磚堆
+  for (let i = 0; i < 22; i++) { const x = HOLE_X - 16 + r() * 32, y = 252 + r() * 6; R(x, y, 3 + r() * 4, 2 + r() * 2, r() < .5 ? '#8e4a36' : '#6a6058'); }
+  // ---- 一樓的東西 ----
+  // 大門的門框
+  R(12, 194, 48, 4, '#3a2a1e'); R(12, 194, 4, 64, '#3a2a1e'); R(56, 194, 4, 64, '#3a2a1e');
+  // 打鐵的火爐 + 煙罩 + 鐵砧
+  c.fillStyle = '#3a3634'; c.beginPath(); c.moveTo(82, 192); c.lineTo(116, 192); c.lineTo(128, 222); c.lineTo(70, 222); c.fill();
+  R(92, 183, 14, 10, '#3a3634'); R(70, 221, 58, 2, '#55504c');
+  R(72, 224, 54, 34, '#6b3a2a'); for (let y = 227; y < 258; y += 4) R(72, y, 54, 1, 'rgba(30,10,5,.4)');
+  R(88, 234, 22, 12, '#1a1210'); E(99, 244, 8, 3, '#5a2a18'); R(72, 224, 54, 2, '#8a4a36');
+  R(134, 246, 14, 12, '#6b4a2e'); c.fillStyle = '#2b2b2e'; c.beginPath(); c.moveTo(128, 238); c.lineTo(156, 238); c.lineTo(152, 244); c.lineTo(132, 244); c.fill(); R(136, 243, 12, 4, '#2b2b2e');
+  R(74, 200, 1, 12, '#555'); R(72, 211, 5, 3, '#444'); R(130, 200, 2, 14, '#6b4a2e'); R(127, 198, 8, 4, '#444');   // 掛著的鉗子和鐵鎚
+  // 木工：牆上的工具板 + 工作台 + 木箱
+  R(166, 198, 82, 28, '#a07a4e'); for (let x = 170; x < 246; x += 4) for (let y = 201; y < 224; y += 4) R(x, y, 1, 1, 'rgba(40,24,10,.5)');
+  const saw = (x, y, w) => { c.fillStyle = '#b8b8b8'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y + 3); c.lineTo(x, y + 7); c.fill(); R(x - 4, y, 5, 7, '#7a4a2a'); };
+  saw(176, 202, 20); saw(204, 212, 16); R(228, 202, 2, 14, '#6b4a2e'); R(225, 202, 8, 4, '#555'); R(236, 204, 1, 10, '#ccc'); R(240, 204, 1, 12, '#ccc'); R(184, 214, 12, 2, '#7a4a2a');
+  R(162, 232, 86, 5, '#8a6038'); R(162, 232, 86, 1, '#b08458'); R(166, 237, 4, 21, '#5e3f22'); R(240, 237, 4, 21, '#5e3f22'); R(170, 246, 70, 2, '#5e3f22');
+  R(176, 226, 10, 6, '#555'); R(200, 228, 22, 4, '#c8a070'); R(226, 229, 6, 3, '#b08458');
+  for (let i = 0; i < 9; i++) E(178 + r() * 60, 256 + r() * 2, 2, 1, '#d8b888');   // 木屑
+  for (const [x, y, w, h] of [[252, 236, 22, 22], [258, 218, 18, 18], [276, 244, 12, 14]]) { R(x, y, w, h, '#8a6a42'); R(x, y, w, 2, '#a8865a'); R(x + 2, y + h / 2, w - 4, 1, '#6a4a2a'); R(x + 1, y, 1, h, '#6a4a2a'); }
+  c.font = 'bold 6px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  R(162, 186, 90, 9, '#c8b48a'); c.fillStyle = '#5a3a20'; c.fillText('SKILLMAN WORKS  1911', 207, 191);
+  // 陶藝：拉坏機 + 架子上的陶罐
+  R(304, 248, 22, 10, '#5a4a3a'); E(315, 246, 12, 3, '#7a6a5a'); E(315, 244, 5, 3, '#b0703e');
+  R(334, 236, 40, 3, '#8a6a42'); R(336, 239, 2, 19, '#6a4a2a'); R(370, 239, 2, 19, '#6a4a2a'); R(334, 248, 40, 2, '#8a6a42');
+  for (const [x, h, col] of [[338, 8, '#b0703e'], [346, 11, '#c88a52'], [355, 7, '#8e5a3a'], [363, 9, '#d8b080'], [342, 6, '#b0703e'], [356, 7, '#c88a52']]) {
+    const by = h > 7 ? 236 : 248; E(x, by - h / 2, 3.5, h / 2, col); R(x - 1.5, by - h, 3, 1, shadeColor(col, .7));
+  }
+  E(322, 257, 4, 1.5, '#b0703e'); R(318, 254, 3, 2, '#8e5a3a'); E(352, 256, 3, 2, '#b0703e'); R(351, 252, 1, 3, '#5a8a44'); R(353, 251, 1, 4, '#5a8a44');
+  // 生鏽的大機器：飛輪 + 齒輪 + 皮帶
+  R(380, 212, 66, 46, '#4a4038'); R(380, 212, 66, 3, '#6a5a4a');
+  for (let i = 0; i < 14; i++) R(380 + r() * 60, 214 + r() * 40, 3 + r() * 6, 2 + r() * 4, 'rgba(150,70,30,.55)');
+  c.strokeStyle = '#2a2420'; c.lineWidth = 3; c.beginPath(); c.arc(400, 222, 16, 0, 7); c.stroke();
+  c.lineWidth = 1.5; for (let a = 0; a < 6; a++) { c.beginPath(); c.moveTo(400, 222); c.lineTo(400 + Math.cos(a) * 15, 222 + Math.sin(a) * 15); c.stroke(); }
+  E(430, 206, 9, 9, '#5a4a3e'); for (let a = 0; a < 10; a++) R(430 + Math.cos(a * .63) * 10 - 1, 206 + Math.sin(a * .63) * 10 - 1, 3, 3, '#5a4a3e'); E(430, 206, 3, 3, '#2a2420');
+  c.strokeStyle = '#2b201a'; c.lineWidth = 2; c.beginPath(); c.moveTo(400, 206); c.lineTo(430, 197); c.moveTo(400, 238); c.lineTo(430, 215); c.stroke();
+  for (let y = 183; y < 236; y += 3) R(455 + (y % 2), y, 2, 2, '#5a524a');   // 從天花板垂下的鐵鍊和吊鉤
+  c.strokeStyle = '#5a524a'; c.lineWidth = 2; c.beginPath(); c.arc(456, 240, 4, -1.5, 2.6); c.stroke();
+  // 燒陶的窯（磚造圓頂）
+  R(588, 226, 60, 32, '#7a3e2c'); E(618, 226, 30, 18, '#7a3e2c');
+  for (let y = 214; y < 258; y += 4) R(590, y, 56, 1, 'rgba(30,10,5,.35)');
+  c.fillStyle = '#140e0c'; c.beginPath(); c.moveTo(606, 258); c.lineTo(606, 244); c.arc(618, 244, 12, Math.PI, 0); c.lineTo(630, 258); c.fill();
+  R(632, 183, 8, 30, '#6a3424');
+  // 地上的小草和水窪
+  for (let i = 0; i < 16; i++) { const x = r() * FW; R(x, 253, 1, 4, '#5a8a44'); R(x + 2, 254, 1, 3, '#4a7a3a'); }
+  E(470, 255, 14, 2, 'rgba(150,180,200,.35)'); E(150, 256, 10, 1.5, 'rgba(150,180,200,.3)');
+  // ---- 二樓的東西 ----
+  // 辦公桌 + 打字機
+  R(158, 150, 46, 4, '#6a4428'); R(160, 154, 4, 22, '#4a2e1a'); R(198, 154, 4, 22, '#4a2e1a'); R(164, 154, 16, 12, '#5a3820');
+  R(174, 141, 18, 9, '#222'); R(176, 138, 14, 4, '#333'); R(179, 133, 8, 6, '#f4ecd8'); for (let x = 176; x < 190; x += 2) R(x, 146, 1, 1, '#888');
+  R(150, 158, 8, 18, '#3a2a1e'); R(149, 154, 10, 5, '#5a3a24');   // 椅子
+  // 檔案櫃（抽屜開著，文件散一地）
+  R(212, 132, 16, 44, '#7c8a84'); for (let y = 136; y < 172; y += 10) { R(213, y, 14, 8, '#6a7872'); R(218, y + 3, 4, 1, '#ccc'); }
+  R(208, 146, 22, 7, '#6a7872');
+  for (let i = 0; i < 18; i++) { c.save(); c.translate(200 + r() * 90, 172 + r() * 4); c.rotate(r() - .5); R(0, 0, 6, 4, '#efe6d0'); c.restore(); }
+  // 第二張桌子：電話和檯燈
+  R(240, 150, 50, 4, '#6a4428'); R(242, 154, 4, 22, '#4a2e1a'); R(284, 154, 4, 22, '#4a2e1a');
+  R(248, 144, 10, 6, '#1a1a1a'); R(247, 142, 12, 2, '#1a1a1a'); R(274, 136, 2, 14, '#888'); c.fillStyle = '#2e6a4a'; c.beginPath(); c.moveTo(268, 138); c.lineTo(282, 138); c.lineTo(278, 132); c.lineTo(272, 132); c.fill();
+  // 衣帽架
+  R(298, 132, 2, 44, '#4a2e1a'); R(294, 175, 10, 2, '#4a2e1a'); R(294, 134, 10, 1, '#4a2e1a'); R(301, 136, 5, 14, '#5a4a3a'); R(302, 135, 3, 3, '#3a2a20');
+  // 會計室的毛玻璃門
+  R(320, 112, 36, 64, '#5a3a24'); R(323, 116, 30, 26, '#d8e0d8'); R(323, 145, 30, 28, '#6a4428'); R(348, 158, 3, 3, '#d8b040');
+  c.font = 'bold 6px "Microsoft JhengHei", sans-serif'; c.fillStyle = '#3a3a3a'; c.fillText('會計室', 338, 125); c.font = 'bold 4px monospace'; c.fillText('ACCOUNTS', 338, 133);
+  R(330, 140, 12, 1, '#3a2a20');
+  // 帳本桌 + 月曆
+  R(366, 150, 52, 4, '#6a4428'); R(368, 154, 4, 22, '#4a2e1a'); R(412, 154, 4, 22, '#4a2e1a');
+  for (let i = 0; i < 4; i++) R(372 + i * 2, 142 - i * 2, 16, 2, ['#7a2a20', '#2a4a6a', '#3a5a2a', '#6a4a20'][i]); R(394, 146, 14, 4, '#efe6d0');
+  R(384, 112, 18, 22, '#f4ecd8'); R(384, 112, 18, 6, '#a83a2a'); c.font = 'bold 5px monospace'; c.fillStyle = '#fff'; c.fillText('1925', 393, 115);
+  c.fillStyle = '#5a3a20'; c.font = 'bold 8px monospace'; c.fillText('6', 393, 126);
+  // 掉在地上的吊扇
+  c.save(); c.translate(438, 172); c.rotate(-.25); R(-2, -4, 6, 5, '#3a3430'); R(-18, -2, 16, 2, '#6a4a2e'); R(4, -2, 16, 2, '#6a4a2e'); c.restore();
+  R(437, 103, 2, 6, '#3a3430');
+  // 飲水機
+  R(462, 146, 14, 30, '#d8d4c8'); R(463, 130, 12, 16, 'rgba(140,190,220,.6)'); R(465, 128, 8, 3, '#6a8aa0'); R(466, 152, 3, 2, '#3a3a3a');
+  // 樓梯間的隔牆（門洞下面是空的，門在動態層畫）
+  R(532, 103, 20, 25, '#8e4a36'); for (let y = 106; y < 128; y += 3) R(532, y, 20, 1, 'rgba(50,20,10,.35)');
+  R(530, 126, 24, 3, '#4a3a2a'); R(532, 128, 2, 48, '#4a3a2a'); R(550, 128, 2, 48, '#4a3a2a');
+  // ---- 頂樓：老闆的辦公室 ----
+  const planter = (x, w) => {   // 裂開的大盆栽
+    R(x - w / 2, 76, w, 20, '#a65a3a'); R(x - w / 2 - 2, 74, w + 4, 4, '#c0704a'); R(x - w / 2, 92, w, 4, '#8a4a2e');
+    c.strokeStyle = '#4a2418'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 6, 78); c.lineTo(x - 2, 86); c.lineTo(x - 7, 95); c.stroke();
+    c.strokeStyle = '#6a4a2e'; c.lineWidth = 2; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(x + d * w * .3, 92); c.quadraticCurveTo(x + d * w * .7, 96, x + d * w * .9, 95); c.stroke(); }   // 爬出來的樹根
+  };
+  const trunk = (x) => {
+    c.fillStyle = '#5a3e28'; c.beginPath(); c.moveTo(x - 7, 76); c.lineTo(x - 4, 20); c.lineTo(x + 5, 20); c.lineTo(x + 8, 76); c.fill();
+    R(x - 2, 24, 2, 50, 'rgba(255,220,170,.15)'); for (let y = 30; y < 74; y += 7) R(x - 5, y, 4, 1, 'rgba(30,18,10,.4)');
+    c.strokeStyle = '#5a3e28'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, 50); c.lineTo(x - 22, 36); c.moveTo(x, 42); c.lineTo(x + 24, 32); c.stroke();
+    for (const [lx, ly, rr] of [[x - 26, 34, 9], [x + 26, 30, 10], [x - 12, 30, 8], [x + 14, 26, 9]]) { E(lx, ly, rr, rr * .8, '#3f6a32'); E(lx - 2, ly - 2, rr * .6, rr * .5, '#5a8a44'); }
+  };
+  trunk(TREE_X); planter(TREE_X, 52); trunk(TREE2_X); planter(TREE2_X, 50);
+  // 地球儀
+  R(214, 84, 2, 12, '#5a3a20'); R(209, 94, 12, 2, '#5a3a20'); E(215, 78, 7, 7, '#5a8aa8'); E(213, 76, 3, 2.5, '#7aa860'); E(218, 80, 2, 2, '#7aa860');
+  c.strokeStyle = '#c8a050'; c.lineWidth = 1; c.beginPath(); c.arc(215, 78, 8, -1.2, 1.9); c.stroke();
+  // 老闆的皮椅（在桌子後面）+ 大辦公桌 + 綠色檯燈
+  R(262, 56, 22, 26, '#6a2a20'); R(262, 56, 22, 3, '#8a3a2a'); for (let x = 266; x < 282; x += 5) for (let y = 61; y < 78; y += 5) R(x, y, 1, 1, '#3a1410');
+  R(276, 66, 5, 5, '#e8dcc0');   // 破掉露出的棉花
+  R(228, 72, 70, 5, '#5a2e1a'); R(228, 72, 70, 1, '#8a4a2a'); R(230, 77, 66, 19, '#4a2414');
+  for (const x of [234, 274]) { R(x, 80, 18, 6, '#5a2e1a'); R(x + 7, 82, 4, 1, '#c8a050'); R(x, 88, 18, 6, '#5a2e1a'); R(x + 7, 90, 4, 1, '#c8a050'); }
+  R(238, 62, 2, 10, '#c8a050'); c.fillStyle = '#2e7a4a'; c.beginPath(); c.ellipse(240, 62, 8, 3.5, 0, Math.PI, 0); c.fill(); R(234, 71, 10, 1, '#c8a050');
+  R(250, 68, 12, 4, '#efe6d0'); R(266, 69, 4, 3, '#222'); R(286, 66, 8, 6, '#1a1a1a'); R(285, 64, 10, 2, '#1a1a1a');
+  // 地毯 + 皮沙發 + 紙箱（三隻貓的窩）
+  c.fillStyle = '#8a3a2e'; c.beginPath(); c.moveTo(310, 88); c.lineTo(414, 88); c.lineTo(420, 96); c.lineTo(304, 96); c.fill();
+  c.strokeStyle = '#c8a050'; c.lineWidth = 1; c.beginPath(); c.moveTo(314, 90); c.lineTo(411, 90); c.lineTo(415, 94); c.lineTo(309, 94); c.closePath(); c.stroke();
+  R(318, 70, 72, 14, '#6a2e22'); R(316, 76, 76, 12, '#7a3a2a'); R(314, 72, 8, 18, '#6a2e22'); R(386, 72, 8, 18, '#6a2e22');
+  for (let x = 324; x < 386; x += 7) R(x, 74, 1, 1, '#3a1410'); R(322, 80, 32, 4, '#8a4a36'); R(356, 80, 30, 4, '#8a4a36');
+  R(340, 80, 7, 3, '#e8dcc0'); R(318, 88, 3, 6, '#2a1a10'); R(388, 88, 3, 6, '#2a1a10');
+  R(398, 80, 18, 14, '#c8a070'); R(398, 80, 18, 2, '#a8804a'); R(396, 78, 6, 3, '#b8905a'); R(412, 78, 6, 3, '#b8905a'); R(402, 86, 10, 1, '#8a6038');
+  // 小姆的小樹（樹幹上都是抓痕）
+  R(MYTREE_X - 10, 82, 20, 14, '#b0603e'); R(MYTREE_X - 11, 80, 22, 3, '#c8784e');
+  R(MYTREE_X - 2, 54, 5, 28, '#6a4a30'); for (let y = 58; y < 80; y += 3) R(MYTREE_X - 2 + (y % 2), y, 3, 1, '#c8a878');
+  for (const [lx, ly, rr] of [[MYTREE_X - 7, 50, 8], [MYTREE_X + 7, 48, 8], [MYTREE_X, 42, 9]]) { E(lx, ly, rr, rr * .8, '#4a7a3a'); E(lx - 2, ly - 2, rr * .5, rr * .4, '#6aa04a'); }
+  // 書櫃 + 保險箱
+  R(596, 34, 50, 62, '#4a2a18'); for (const y of [46, 60, 74, 88]) R(598, y, 46, 2, '#2a1810');
+  const BK = ['#7a2a20', '#2a4a6a', '#3a5a2a', '#8a6a2a', '#5a3a5a', '#c8b48a'];
+  for (const y of [36, 50, 64]) for (let x = 600; x < 642; x += 3) if (r() < .85) R(x, y + (r() < .2 ? 3 : 0), 2, 10 - (r() < .2 ? 3 : 0), BK[Math.floor(r() * BK.length)]);
+  R(602, 76, 18, 12, '#3a3a3e'); E(611, 82, 3, 3, '#888'); R(624, 80, 16, 8, '#2a1810');
+  for (let i = 0; i < 6; i++) { c.save(); c.translate(580 + r() * 14, 92 + r() * 3); c.rotate(r() - .5); R(0, 0, 7, 3, BK[i]); c.restore(); }   // 掉下來的書
+  // 蜘蛛網
+  for (const [x, y, d] of [[8, 28, 1], [652, 28, -1], [8, 104, 1], [652, 184, -1]]) {
+    c.strokeStyle = 'rgba(230,230,230,.35)'; c.lineWidth = .6;
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + d * 14 * Math.cos(i * .5), y + 14 * Math.sin(i * .5)); c.stroke(); }
+    for (const rr of [5, 9, 13]) { c.beginPath(); c.arc(x, y, rr, d > 0 ? 0 : Math.PI / 2, d > 0 ? Math.PI / 2 : Math.PI); c.stroke(); }
+  }
+  // ---- 屋頂和外牆 ----
+  R(0, 20, FW, 6, '#4a3a30'); R(0, 18, FW, 2, '#6a5a4a');
+  for (const [a, b] of [[TREE_X - 30, TREE_X + 30], [TREE2_X - 34, TREE2_X + 30]]) {   // 被樹撐破的屋頂
+    c.clearRect(a, 17, b - a, 10);
+    c.fillStyle = sky; c.fillRect(a, 17, b - a, 9);
+    c.fillStyle = '#4a3a30'; for (let x = a; x < b; x += 5) c.fillRect(x, 20 + (x % 3), 3, 2 + (x % 4));
+  }
+  for (const x of [0, FW - 7]) { R(x, 14, 7, 256, '#6b3428'); for (let y = 16; y < 270; y += 4) R(x, y, 7, 1, 'rgba(40,15,8,.4)'); }
+  return (FAC.bg = cv2, FAC.bgQ = Q, cv2);
+}
+
+/* ---------- 角色 ---------- */
+function facActor(id, name, kind, pal, fl, x, o = {}) {
+  const a = Object.assign({ id, name, kind, pal, fl, x, y: FF[fl], lane: 0, dir: 1, k: kind === 'rat' ? .55 : .82, path: [], seg: null, spd: 60,
+    vis: true, pose: null, sneak: false, moving: false, ph: Math.random() * 9, emote: null, mode: 'walk' }, o);
+  a.y = FF[fl] + a.lane;
+  FAC.list.push(a); if (id) FAC.A[id] = a;
+  return a;
+}
+function place(a, fl, x) { a.path = []; a.seg = null; a.fl = fl; a.x = x; a.y = FF[fl] + a.lane; }
+// 走到某一層的某個位置（會自動找樓梯）；回傳「走到了沒」給腳本等待
+function go(a, fl, x, spd, extra = {}) {
+  let cf = a.fl;
+  for (let i = a.path.length - 1; i >= 0; i--) if (a.path[i].fl !== undefined) { cf = a.path[i].fl; break; }
+  const P = (px, f, y) => Object.assign({ x: px, y: (y !== undefined ? y : FF[f]) + a.lane, fl: f, spd }, extra);
+  while (cf !== fl) {
+    const up = fl > cf, st = STAIRS.find(s => up ? s.lo === cf : s.hi === cf);
+    if (up) { a.path.push(P(st.xb, cf)); a.path.push(P(st.xt, cf + 1)); cf++; }
+    else { a.path.push(P(st.xt, cf)); a.path.push(P(st.xb, cf - 1)); cf--; }
+  }
+  a.path.push(P(x, fl));
+  return () => !a.path.length;
+}
+function jumpTo(a, fl, x, h, dur, y) { a.path.push({ x, y: (y !== undefined ? y : FF[fl]) + a.lane, fl, h, dur }); return () => !a.path.length; }
+function climbTo(a, x, y, spd) { a.path.push({ x, y, fl: 2, climb: true, spd }); return () => !a.path.length; }
+function pause(a, s) { a.path.push({ wait: s }); }
+function actorStep(a, dt) {
+  while (a.path.length && dt > 0) {
+    const w = a.path[0];
+    if (w.wait !== undefined) { w.wait -= dt; dt = 0; if (w.wait <= 0) a.path.shift(); break; }
+    if (!a.seg) a.seg = { x0: a.x, y0: a.y, p: 0, len: Math.max(1, Math.hypot(w.x - a.x, w.y - a.y)) };
+    const s = a.seg, rate = w.dur ? 1 / w.dur : (w.spd || a.spd) / s.len;
+    s.p = Math.min(1, s.p + rate * dt); dt = 0;
+    a.x = s.x0 + (w.x - s.x0) * s.p;
+    a.y = s.y0 + (w.y - s.y0) * s.p - (w.h ? w.h * 4 * s.p * (1 - s.p) : 0);
+    if (Math.abs(w.x - s.x0) > .5) a.dir = Math.sign(w.x - s.x0);
+    a.mode = w.climb ? 'climb' : w.h ? 'jump' : 'walk';
+    if (s.p >= 1) {
+      a.path.shift(); a.seg = null; a.fl = w.fl;
+      if (w.h) { puff(a.x, a.y, 6); if (w.h > 20) { sThud(); FAC.shake = Math.max(FAC.shake, .5); } }
+      if (w.cb) w.cb();
+    }
+  }
+  a.moving = a.path.length > 0 && a.path[0].wait === undefined;
+}
+
+/* ---------- 特效：灰塵、震波、氣味、抓痕木屑、落葉 ---------- */
+function puff(x, y, n = 8) { for (let i = 0; i < n; i++) FAC.fx.push({ k: 'dust', x: x + (Math.random() - .5) * 10, y: y - 2, vx: (Math.random() - .5) * 30, vy: -Math.random() * 14, r: 2 + Math.random() * 3, life: .8, max: .8 }); }
+function ring(x, y) { FAC.fx.push({ k: 'ring', x, y, r: 6, life: .7, max: .7 }); }
+function femote(a, ch, s = 1.8) { a.emote = { ch, life: s }; }
+function bark(a, text, s = 1.6) { FAC.barks = FAC.barks.filter(b => b.a !== a); FAC.barks.push({ a, text, life: s }); }
+function cap(text, s = 4) { FAC.cap = { text, life: s, max: s }; }
+function focus(a) { FAC.focus = a; }
+function camTo(x) { FAC.focus = { x, y: 180, fake: true }; }
+
+/* ---------- 音效 ---------- */
+function sScratch() { if (!sfxOK()) return; const n = AU.ac.currentTime; for (let i = 0; i < 3; i++) noise(n + i * .08, .06, .08, 2600 + Math.random() * 1500, 'bandpass'); }
+function sBang(v = 1) { if (!sfxOK()) return; const n = AU.ac.currentTime; noise(n, .3, .4 * v, 260, 'lowpass'); const o = tone(95, n, .32, 'sine', .3 * v, AU.sfx, .003); o.frequency.exponentialRampToValueAtTime(38, n + .3); }
+function sThud() { sBang(.55); }
+function sSqueak() { if (!sfxOK()) return; const n = AU.ac.currentTime, b = 1700 + Math.random() * 900; for (let i = 0; i < 2; i++) { const o = tone(b, n + i * .09, .07, 'square', .012, AU.sfx, .005); o.frequency.linearRampToValueAtTime(b * 1.35, n + i * .09 + .06); } }
+function sHiss() { if (!sfxOK()) return; noise(AU.ac.currentTime, 1.1, .25, 3200, 'highpass'); }
+function sCreak() { if (!sfxOK()) return; const n = AU.ac.currentTime, o = tone(130, n, .9, 'sawtooth', .03, AU.sfx, .15); o.frequency.linearRampToValueAtTime(250, n + .45); o.frequency.linearRampToValueAtTime(170, n + .9); }
+function sScrape() { if (!sfxOK()) return; noise(AU.ac.currentTime, .7, .14, 500, 'bandpass'); }
+function sClaws() { if (!sfxOK()) return; const n = AU.ac.currentTime; for (let i = 0; i < 14; i++) noise(n + i * .045 + Math.random() * .02, .03, .07, 3800 + Math.random() * 2000, 'bandpass'); }
+// 緊張的配樂（鼠黨出現時）
+function tenseTick(i, when) {
+  const seq = [45, 45, 52, 45, 48, 45, 51, 45], n = seq[i % 8];
+  tone(midi(n - 12), when, .2, 'triangle', .13);
+  if (i % 2 === 0) noise(when, .04, .05, 6000, 'highpass', AU.music);
+  if (i % 4 === 0) noise(when, .14, .14, 110, 'lowpass', AU.music);
+  if (i % 16 === 0) { tone(midi(n + 12), when, 2.2, 'sawtooth', .012, AU.music, .4); tone(midi(n + 13), when, 2.2, 'sawtooth', .008, AU.music, .4); }
+}
+
+/* ---------- 腳本（用 generator 寫成一段一段的動畫） ---------- */
+const talk = lines => { say(lines); return () => !dlg; };
+function* facScript() {
+  const { mu, fu, ju, hua, hua2 } = FAC.A;
+  // ===== 1. 抵達秘密基地 =====
+  FAC.phase = 'arrive'; camTo(60); FAC.fadeT = 0;
+  cap('Skillman Ave 上的老工廠。一百年前，這條街住滿了從義大利移民來的工匠。', 4);
+  yield 1.6;
+  FAC.door1 = 1; sCreak(); yield .7;
+  mu.vis = true; focus(mu); meow(1.1);
+  go(mu, 2, MYTREE_X - 14, 105);
+  cap('小姆是三隻貓裡最敏捷的，每次都一馬當先！', 3);
+  yield () => mu.x > 150;
+  cap('一樓擺滿了當年打鐵、做木工、做陶藝的器具……', 3.5);
+  yield () => mu.fl === 1;
+  cap('二樓是一間間的辦公室，月曆還停在 1925 年。', 3.5);
+  yield () => mu.fl === 2;
+  cap('頂樓是老闆的辦公室。當年留下的盆栽長成了大樹，把屋頂都撐破了。', 4.5);
+  yield () => !mu.path.length;
+  mu.dir = 1; mu.pose = 'scratch'; bark(mu, '抓抓抓～！', 2.2);
+  for (let i = 0; i < 9; i++) { sScratch(); FAC.fx.push({ k: 'chip', x: MYTREE_X - 4, y: 70 - Math.random() * 10, vx: -10 - Math.random() * 20, vy: -10, life: .7, max: .7 }); yield .26; }
+  mu.pose = null;
+  cap('這裡，就是三隻貓的秘密基地。', 2.5); yield 2.2;
+  // 阿福：低調地沿著牆邊走
+  fu.vis = true; fu.sneak = true; place(fu, 0, 36); focus(fu);
+  go(fu, 0, 150, 18);
+  cap('阿福在外面流浪了很久，走路總是很謹慎、很低調……', 3.8);
+  yield 3.8;
+  // 胖橘：一路聞食物的香味
+  ju.vis = true; place(ju, 0, 36); focus(ju);
+  go(ju, 0, 80, 26); yield () => !ju.path.length;
+  ju.dir = -1; ju.pose = 'stand'; femote(ju, '香', 3);
+  for (let i = 0; i < 6; i++) FAC.fx.push({ k: 'smell', x: 20 + i * 6, y: 236 - i * 2, life: 3, max: 3, ph: i });
+  cap('胖橘也想跑快一點……可是路上人家飄出來的蒸魚香味，實在太香了。', 4);
+  yield 1.4; bark(ju, '蒸魚……好香……', 2); yield 2.4;
+  // 換場：大家都到頂樓了
+  FAC.fadeT = 1; yield .6;
+  ju.pose = null; fu.sneak = false;
+  place(fu, 2, 352); fu.lane = -2; fu.y = FF[2] - 2; fu.dir = 1;
+  place(ju, 2, 64); place(mu, 2, 424); mu.dir = -1;
+  camTo(330); FAC.fadeT = 0; yield .5;
+  go(ju, 2, 392, 30); femote(ju, '💦', 3); yield () => !ju.path.length;
+  ju.dir = -1;
+  yield talk([
+    ['小姆', '你們好慢！我又是第一名！'],
+    ['阿福', '你這樣跑，總有一天會被路上的人類抓走！'],
+    ['胖橘', '（喘）今天……要做什麼啊？我家阿罵要煮一條魚給我吃，我得早點回去。'],
+  ]);
+  // ===== 2. 自由探索 =====
+  FAC.phase = 'explore'; FAC.cine = false; FAC.control = true; focus(mu);
+  FAC.obj = '到處看看秘密基地（✦ 可以調查），再找阿福和胖橘聊天';
+  flash('可以到處走走看看！走到樓梯口按 ↑ / ↓ 上下樓');
+  FAC.talkReq = false;
+  yield () => FAC.talkReq;
+  FAC.control = false; FAC.cine = true;
+  yield talk([
+    ['小姆', '你們看，羅傑跟小乖幫我戴了這個東西。'],
+    ['阿福', '這東西……會不會有什麼問題啊？'],
+    ['胖橘', '挺好看的啊，很有家貓的感覺，哈哈。'],
+    ['小姆', '……（瞪）'],
+  ]);
+  // ===== 3. 不速之客 =====
+  FAC.phase = 'chase'; yield .6;
+  sClaws(); FAC.shake = .6;
+  for (const a of [mu, fu, ju]) { femote(a, '!', 2); a.pose = null; }
+  cap('突然，一樓傳來一陣急促的爪子刮地聲——那是貓咪全速奔跑時才會發出的聲音……', 4);
+  go(mu, 2, HOLE_X - 30, 70); go(fu, 2, HOLE_X + 26, 70); go(ju, 2, HOLE_X + 46, 50);
+  yield 1.2; sClaws(); yield 1.2;
+  camTo(110); yield .8;
+  FAC.door1 = 2; sBang(); FAC.shake = 1; puff(36, 256, 16);
+  hua.vis = hua2.vis = true; place(hua, 0, 36); place(hua2, 0, 30);
+  go(hua, 0, 566, 120); pause(hua2, .25); go(hua2, 0, 584, 115);
+  focus(hua);
+  yield .5;
+  FAC.tense = true;
+  const king = FAC.A.king;
+  for (let i = 0; i < FAC.rats.length; i++) {
+    const rt = FAC.rats[i]; rt.vis = true; place(rt, 0, 30);
+    pause(rt, i * .14); go(rt, 0, rt.tx0, 95 + Math.random() * 30);
+  }
+  king.vis = true; place(king, 0, 30); pause(king, 2.4); go(king, 0, 150, 60);
+  yield 1.2;
+  cap('是紐約地鐵鼠！體型是一般老鼠的三、四倍，像狼群一樣，由鼠王帶隊。', 4.5);
+  for (let i = 0; i < 4; i++) { bark(FAC.rats[i * 4], '吱吱！', 1.2); sSqueak(); yield .5; }
+  yield () => !hua2.path.length;
+  hua.dir = hua2.dir = -1; femote(hua, '💦', 3); femote(hua2, '💦', 3);
+  camTo(380);
+  yield 1;
+  for (const rt of FAC.rats) go(rt, 0, rt.tx1, 40);   // 慢慢包圍
+  bark(king, '吱吱吱……最後兩隻了。', 2.5); sSqueak();
+  yield 1.6;
+  yield talk([['三花貓', '（喘）……被、被包圍了……']]);
+  // 阿福從破洞跳下去
+  focus(fu); yield .6;
+  fu.dir = -1;
+  jumpTo(fu, 1, HOLE_X + 2, 10, .55); jumpTo(fu, 0, HOLE_X + 2, 8, .5);
+  yield () => !fu.path.length;
+  FAC.shake = 1; puff(fu.x, fu.y, 14);
+  fu.pose = 'hiss'; fu.dir = -1; sHiss(); ring(fu.x - 6, fu.y - 14); bark(fu, '哈————！！', 2);
+  for (const rt of FAC.rats) { rt.dir = 1; go(rt, 0, rt.tx1 - 16 - Math.random() * 12, 70); }
+  for (let i = 0; i < 5; i++) femote(FAC.rats[i * 3 + 1], '!', 1.5);
+  cap('阿福把尾巴高高舉起，讓自己看起來又大又兇！', 3.5);
+  yield 1.4;
+  yield talk([['阿福', '想動她們，先過我這關！']]);
+  // ===== 4. 玩家操作：潛行到三花貓旁邊 =====
+  go(ju, 1, 470, 50);
+  FAC.phase = 'sneak'; FAC.cine = false; FAC.control = true; focus(mu); FAC.pc.st = null;
+  FAC.obj = '左邊樓梯下二樓 → 右邊樓梯下一樓，潛行到三花貓旁';
+  FAC.target = { fl: 0, x: 572 };
+  flash('先從左邊的樓梯下到二樓，再走右邊的樓梯下到一樓');
+  yield () => mu.fl === 0 && !FAC.pc.st && mu.x > 546;
+  FAC.control = false; FAC.target = null; mu.dir = 1;
+  yield talk([
+    ['小姆', '（小聲）快跟我走，上面有秘密通道！'],
+    ['三花貓', '拜託你們了……這幾個月老鼠一直攻擊我們，我們是最後的兩隻貓了。'],
+  ]);
+  FAC.trail = []; FAC.followers = [hua, hua2];
+  FAC.phase = 'lead'; FAC.control = true;
+  FAC.obj = '帶三花貓們走右邊樓梯上二樓，穿過樓梯間的門';
+  FAC.target = { fl: 1, x: 500 };
+  yield () => mu.fl === 1 && !FAC.pc.st && mu.x < SDOOR - 16;
+  // ===== 5. 阿福撤退、胖橘關門 =====
+  FAC.control = false; FAC.cine = true; FAC.target = null; FAC.followers = [];
+  go(mu, 1, 330, 70); pause(hua, .2); go(hua, 1, 352, 70); pause(hua2, .4); go(hua2, 1, 372, 70);
+  focus(fu); yield .4;
+  fu.pose = null; bark(fu, '撤退！', 1.4);
+  jumpTo(fu, 0, 522, 14, .45); go(fu, 1, SDOOR - 40, 120);
+  yield .5;
+  FAC.rats.forEach((rt, i) => { pause(rt, .1 + i * .07); go(rt, 1, 560 + (i * 13) % 76, 90 + Math.random() * 25); });
+  for (let i = 0; i < 5; i++) { bark(FAC.rats[i * 3], '吱吱！', 1); sSqueak(); yield .3; }
+  yield () => fu.fl === 1 && fu.x < SDOOR - 10;
+  focus(ju); bark(ju, '門交給我！', 1.5);
+  go(ju, 1, SDOOR - 12, 110); yield () => !ju.path.length;
+  FAC.door2 = 1; sBang(1.2); FAC.shake = 1.2; puff(SDOOR, FF[1], 10);
+  yield .5;
+  go(ju, 1, FAC.rock.x - 14, 60); yield () => !ju.path.length;
+  ju.dir = 1; FAC.pushing = true; sScrape(); bark(ju, '嘿——咻！', 1.5);
+  go(ju, 1, SDOOR - 30, 22); yield () => !ju.path.length;
+  FAC.pushing = false; sThud(); puff(SDOOR - 14, FF[1], 6);
+  FAC.bang = 1;   // 老鼠在門後面撞門
+  yield 1;
+  yield talk([
+    ['胖橘', '（呼……）我這身肉總算派上用場了！'],
+    ['小姆', '秘密基地不安全了。大家爬上那棵大樹，從屋頂溜出去！'],
+  ]);
+  // ===== 6. 玩家操作：帶大家到大樹 =====
+  FAC.trail = []; FAC.followers = [hua, hua2, fu, ju];
+  FAC.phase = 'tree'; FAC.cine = false; FAC.control = true; focus(mu);
+  FAC.obj = '走左邊樓梯上頂樓，在大樹下按空白鍵爬上屋頂';
+  FAC.target = { fl: 2, x: TREE_X };
+  FAC.climbReq = false;
+  yield () => FAC.climbReq;
+  // ===== 7. 爬樹逃走 =====
+  FAC.control = false; FAC.cine = true; FAC.target = null; FAC.followers = [];
+  camTo(TREE_X + 40);
+  cap('大家沿著大樹爬上屋頂，從秘密通道溜走了。身後還傳來老鼠撞門的聲音……', 5);
+  [mu, hua, hua2, fu, ju].forEach((a, i) => {
+    pause(a, i * .8); go(a, 2, TREE_X, 60);
+    climbTo(a, TREE_X, 22, 46); jumpTo(a, 2, TREE_X - 34, 10, .4, 20 - a.lane); a.path.push({ x: -30, y: 20, fl: 2, spd: 70, cb: () => { a.vis = false; } });
+  });
+  yield () => !ju.vis;
+  FAC.fadeT = 1; yield 1;
+  facEnd();
+}
+
+function facStart() {
+  Object.assign(FAC, { on: true, list: [], A: {}, rats: [], fx: [], barks: [], cap: null, followers: [], trail: [], t: 0, cam: 60, focus: null,
+    fade: 1, fadeT: 0, shake: 0, control: false, cine: true, fast: false, tense: false, d1: 0, door1: 0, d2: 0, door2: 0, bang: 0,
+    rock: { x: 430 }, pushing: false, phase: '', obj: '', seen: new Set(), pc: { st: null, sp: 0 }, target: null, talkReq: false, climbReq: false });
+  facActor('mu', '小姆', 'cat', 'mu', 0, 36, { vis: false, lane: 1 });
+  facActor('fu', '阿福', 'cat', 'fu', 0, 36, { vis: false, lane: -1 });
+  facActor('ju', '胖橘', 'cat', 'ju', 0, 36, { vis: false, lane: 2 });
+  facActor('hua', '三花貓', 'cat', 'hua', 0, 36, { vis: false, lane: 1 });
+  facActor('hua2', '三花貓2', 'cat', 'hua2', 0, 36, { vis: false, lane: -2 });
+  for (let i = 0; i < 20; i++) {
+    const lane = [-6, -3, 0, 3, 5][i % 5], tx0 = 160 + i * 14 + Math.random() * 8;
+    FAC.rats.push(facActor(null, '老鼠', 'rat', null, 0, 30, { vis: false, lane, tx0, tx1: Math.min(476, tx0 + 120), k: .5 + Math.random() * .1 }));
+  }
+  facActor('king', '老鼠', 'rat', null, 0, 30, { vis: false, lane: -4, king: true, k: .82 });
+  FAC.co = facScript(); FAC.w = null;
+  keys.ArrowLeft = keys.ArrowRight = keys.ArrowUp = keys.ArrowDown = false;
+}
+function facEnd() {
+  FAC.on = false; FAC.tense = false; FAC.co = null;
+  player.s = L.factory.s; player.x = L.factory.x - 3; player.y = 166; player.dir = -1; player.pal = 'mu'; player.name = '小姆';
+  hist = []; followers = [{ pal: 'fu' }, { pal: 'ju' }, { pal: 'hua' }, { pal: 'hua2' }];
+  stage = 3;
+  say([['小姆', '呼……逃出來了！大家跟緊我，先回我家頂樓！']]);
+}
+
+/* ---------- 每一幀 ---------- */
+function facRun(dt) {
+  while (FAC.co) {
+    if (FAC.w !== null && FAC.w !== undefined) {
+      if (typeof FAC.w === 'number') { FAC.w -= dt; if (FAC.w > 0) return; }
+      else if (!FAC.w()) return;
+    }
+    const r = FAC.co.next();
+    if (r.done) { FAC.co = null; return; }
+    FAC.w = r.value; dt = 0;
+  }
+}
+function facUpdate(dt) {
+  if (FAC.cine && FAC.fast && !dlg) dt *= 3;
+  if (!FAC.cine) FAC.fast = false;
+  FAC.t += dt;
+  FAC.fade += Math.sign(FAC.fadeT - FAC.fade) * Math.min(Math.abs(FAC.fadeT - FAC.fade), dt * 2.5);
+  FAC.shake = Math.max(0, FAC.shake - dt * 2.2);
+  FAC.d1 += (Math.min(1, FAC.door1) - FAC.d1) * Math.min(1, dt * (FAC.door1 === 2 ? 18 : 2.5));
+  FAC.d2 += (FAC.door2 - FAC.d2) * Math.min(1, dt * 16);
+  if (FAC.control && !dlg) facControl(dt);
+  const mdt = dlg ? 0 : dt;
+  for (const a of FAC.list) if (!(FAC.control && a === FAC.A.mu) && !FAC.followers.includes(a)) actorStep(a, mdt);
+  // 跟在後面的貓
+  FAC.followers.forEach((f, i) => {
+    const p = FAC.trail[FAC.trail.length - 1 - (i + 1) * 12];
+    if (p) { f.x = p.x; f.y = p.y + f.lane - FAC.A.mu.lane; f.dir = p.dir; f.fl = p.fl; f.moving = FAC.A.mu.moving; }
+    else f.moving = false;
+    f.path = []; f.seg = null;
+  });
+  if (FAC.pushing) FAC.rock.x = FAC.A.ju.x + 15;
+  if (FAC.bang > 0 && !dlg) {   // 老鼠撞門
+    FAC.bang += dt;
+    if (Math.floor(FAC.bang * 1.6) !== Math.floor((FAC.bang - dt) * 1.6)) { sBang(.35); FAC.doorJolt = .25; if (Math.random() < .5) { const rt = FAC.rats[Math.floor(Math.random() * 20)]; bark(rt, '吱！', .8); } }
+  }
+  FAC.doorJolt = Math.max(0, (FAC.doorJolt || 0) - dt);
+  // 鼠群原地小跳、阿福的震波
+  if (!dlg && FAC.A.fu && FAC.A.fu.pose === 'hiss' && Math.floor(FAC.t * .8) !== Math.floor((FAC.t - dt) * .8)) { ring(FAC.A.fu.x - 6, FAC.A.fu.y - 14); }
+  for (const p of FAC.fx) {
+    p.life -= dt;
+    if (p.k === 'dust' || p.k === 'chip') { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 20 * dt; }
+    else if (p.k === 'ring') p.r += 60 * dt;
+    else if (p.k === 'smell') p.x += 14 * dt;
+    else if (p.k === 'leaf') { p.y += 9 * dt; p.x += Math.sin(FAC.t * 2 + p.ph) * 8 * dt; if (p.y > p.floor) { p.y = p.floor; p.vy = 0; } }
+  }
+  FAC.fx = FAC.fx.filter(p => p.life > 0);
+  if (Math.random() < dt * 1.2) { const tx = Math.random() < .5 ? TREE_X : TREE2_X; FAC.fx.push({ k: 'leaf', x: tx - 30 + Math.random() * 60, y: 30, life: 9, max: 9, ph: Math.random() * 6, floor: FF[2] - 3 - Math.random() * 4, col: Math.random() < .5 ? '#5a8a44' : '#c8a040' }); }
+  for (const a of FAC.list) if (a.emote && (a.emote.life -= dt) <= 0) a.emote = null;
+  for (const b of FAC.barks) b.life -= dt;
+  FAC.barks = FAC.barks.filter(b => b.life > 0);
+  if (FAC.cap && (FAC.cap.life -= dt) <= 0) FAC.cap = null;
+  const fo = FAC.focus || FAC.A.mu;
+  FAC.cam += (fo.x - FAC.cam) * Math.min(1, dt * 3.5);
+  FAC.camY = fo.y;
+  if (!dlg) facRun(dt);
+}
+const SNEAK_FAIL = ['吱？那邊有聲音……', '吱？誰在那裡？'];
+function facControl(dt) {
+  const mu = FAC.A.mu, pc = FAC.pc;
+  const sneak = keys.ShiftLeft || keys.ShiftRight;
+  const dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  const dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  const spd = sneak ? 30 : 72;
+  mu.sneak = sneak; mu.moving = false; mu.pose = null;
+  if (pc.st) {
+    const st = pc.st, sd = Math.sign(st.xt - st.xb), len = Math.hypot(st.xt - st.xb, FF[st.lo] - FF[st.hi]);
+    const u = Math.sign((dy < 0 ? 1 : 0) - (dy > 0 ? 1 : 0) + dx * sd);
+    if (u) { pc.sp += u * spd * dt / len; mu.moving = true; mu.dir = u * sd; }
+    if (pc.sp >= 1) { mu.fl = st.hi; mu.x = st.xt; pc.st = null; }
+    else if (pc.sp <= 0) { mu.fl = st.lo; mu.x = st.xb; pc.st = null; }
+    else { mu.x = st.xb + (st.xt - st.xb) * pc.sp; mu.y = FF[st.lo] + (FF[st.hi] - FF[st.lo]) * pc.sp + mu.lane; }
+  } else {
+    for (const st of STAIRS) {
+      if (mu.fl === st.lo && Math.abs(mu.x - st.xb) < 12 && dy < 0) { pc.st = st; pc.sp = .02; mu.x = st.xb; break; }
+      if (mu.fl === st.hi && Math.abs(mu.x - st.xt) < 12 && dy > 0) { pc.st = st; pc.sp = .98; mu.x = st.xt; break; }
+    }
+    if (!pc.st && dx) {
+      const [lo, hi] = FRANGE[mu.fl];
+      let nx = Math.max(lo, Math.min(hi, mu.x + dx * spd * dt));
+      if (mu.fl === 1 && FAC.door2) { if (mu.x < SDOOR) nx = Math.min(nx, SDOOR - 9); else nx = Math.max(nx, SDOOR + 9); }
+      mu.x = nx; mu.dir = dx; mu.moving = true;
+    }
+    if (!pc.st) mu.y = FF[mu.fl] + mu.lane;
+  }
+  if (mu.moving) {
+    const l = FAC.trail[FAC.trail.length - 1];
+    if (!l || Math.abs(l.x - mu.x) + Math.abs(l.y - mu.y) > 1.5) FAC.trail.push({ x: mu.x, y: mu.y, dir: mu.dir, fl: mu.fl });
+    if (FAC.trail.length > 400) FAC.trail.shift();
+  }
+  // 潛行關卡：一樓（或樓梯下半段）沒有潛行就會被發現
+  const low = (mu.fl === 0 && !pc.st) || (pc.st && pc.st.lo === 0 && pc.sp < .55);
+  if (FAC.phase === 'sneak' && low && mu.moving && !sneak) {
+    const king = FAC.A.king; bark(king, SNEAK_FAIL[Math.floor(Math.random() * 2)], 2); sSqueak();
+    for (let i = 0; i < 4; i++) femote(FAC.rats[16 + i], '?', 1.5);
+    FAC.pc.st = null; place(mu, 1, 590); FAC.trail = [];
+    flash(TOUCH ? '差點被發現！打開「潛行」再慢慢走' : '差點被發現！按住 Shift 潛行慢慢走');
+  }
+}
+function facNear(a, fl, x, d = 16) { return !FAC.pc.st && a.fl === fl && Math.abs(a.x - x) < d; }
+function facInteract() {
+  const mu = FAC.A.mu;
+  if (FAC.phase === 'explore') {
+    for (const a of [FAC.A.fu, FAC.A.ju]) if (facNear(mu, 2, a.x, 18)) return { label: '💬 空白鍵 聊天', act: () => { FAC.talkReq = true; meow(1.05); }, x: a.x, y: a.y, a };
+    let best = null, bd = 99;
+    for (const h of FAC_HS) if (facNear(mu, h.fl, h.x, 16) && Math.abs(mu.x - h.x) < bd) { bd = Math.abs(mu.x - h.x); best = h; }
+    if (best) return { label: '🔍 空白鍵 ' + best.label, x: best.x, y: FF[best.fl], act: () => {
+      FAC.seen.add(best);
+      if (best.scratch) { mu.dir = 1; mu.x = MYTREE_X - 14; mu.pose = 'scratch'; sScratch(); setTimeout(sScratch, 260); setTimeout(sScratch, 520); }
+      say(best.lines);
+    } };
+  }
+  if (FAC.phase === 'tree' && facNear(mu, 2, TREE_X, 20)) return { label: '🌳 空白鍵 爬上大樹', x: TREE_X, y: FF[2], act: () => { FAC.climbReq = true; } };
+  return null;
+}
+function facAction() {
+  if (FAC.cine || !FAC.control) { FAC.fast = true; return; }
+  const it = facInteract(); if (it) it.act();
+}
+
+/* ---------- 畫面 ---------- */
+function facDrawActor(a) {
+  if (!a.vis) return;
+  const k = a.k, tt = t + a.ph;
+  if (a.kind === 'rat') {
+    if (a.king) outlined(a.x, a.y, (x, y) => drawRatKing(x, y, a.dir, a.moving ? tt : tt * .3, k));
+    else drawRat(a.x, a.y, a.dir, a.moving ? tt : tt * .25, k);
+    return;
+  }
+  const p = CAT[a.pal], mv = a.moving;
+  outlined(a.x, a.y, (x, y) => {
+    if (a.mode === 'climb' && mv) { G.save(); G.translate(x, y - 6); G.rotate(-1.45 * a.dir); G.translate(-x, -(y - 6)); drawCat(x, y, p, a.dir, true, tt, k); G.restore(); }
+    else if (a.pose === 'scratch') { G.save(); G.translate(x, y); G.rotate(-a.dir * (.95 + Math.sin(tt * 16) * .07)); G.translate(-x, -y); drawCat(x, y, p, a.dir, true, tt * 1.4, k); G.restore(); }
+    else if (a.pose === 'hiss') { const s = 1.22 + Math.sin(tt * 10) * .04; G.save(); G.translate(x, y); G.scale(1.08, s); G.translate(-x, -y); drawCat(x, y, p, a.dir, false, tt, k); G.restore(); }
+    else if (a.sneak && PASS === 'body') { G.save(); G.translate(x, y); G.scale(1.05, .78); G.translate(-x, -y); drawCat(x, y, p, a.dir, mv, tt, k); G.restore(); }
+    else drawCat(x, y, p, a.dir, mv, tt, k, !mv && a.pose !== 'stand');
+  });
+}
+function drawRatKing(x, y, dir, tt, k) {
+  drawRat(x, y, dir, tt, k);
+  if (PASS === 'shadow') return;
+  G.save(); G.translate(Math.round(x), Math.round(y)); G.scale(dir * 1.2 * k, 1.2 * k);
+  G.fillStyle = '#e0b030'; G.beginPath(); G.moveTo(6, -19); G.lineTo(8, -24); G.lineTo(10, -20); G.lineTo(12, -25); G.lineTo(14, -20); G.lineTo(16, -23); G.lineTo(16, -17); G.lineTo(6, -17); G.fill();   // 歪歪的瓶蓋皇冠
+  G.strokeStyle = '#3a1a1a'; G.lineWidth = 1; G.beginPath(); G.moveTo(12, -14); G.lineTo(17, -9); G.stroke();   // 臉上的疤
+  G.fillStyle = '#5a5450'; G.beginPath(); G.moveTo(7, -17); G.lineTo(10, -13); G.lineTo(5, -13); G.fill();   // 缺一角的耳朵
+  G.restore();
+}
+function facDynamic() {
+  const c = bctx, R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  // 屋頂上的樹冠（隨風擺動）
+  for (const [tx, s] of [[TREE_X, 1], [TREE2_X, 1.1]]) {
+    const sw = Math.sin(t * .8 + tx) * 2;
+    for (const [dx, dy, rr, col] of [[-26, 8, 16, '#335a2a'], [22, 6, 18, '#335a2a'], [-4, -2, 20, '#3f6a32'], [-18, 0, 12, '#4a7a3a'], [16, -4, 13, '#4a7a3a'], [0, -10, 12, '#5a8a44'], [-8, -6, 6, '#6aa04a'], [10, -12, 6, '#6aa04a']]) {
+      c.fillStyle = col; c.beginPath(); c.ellipse(tx + (dx + sw * (1 - dy / 20)) * s, 6 + dy * s, rr * s, rr * .8 * s, 0, 0, 7); c.fill();
+    }
+  }
+  // 一樓的大門
+  const d = FAC.d1, dy0 = 198;
+  if (d > .02) { const g = c.createLinearGradient(16, 0, 56, 0); g.addColorStop(0, '#f4e2b8'); g.addColorStop(1, '#d8c090'); c.fillStyle = g; c.fillRect(16, dy0, 40, 60); R(16, 240, 40, 18, '#a89a88'); }
+  else R(16, dy0, 40, 60, '#1a1410');
+  const pw = 20 * (1 - d * .78);
+  for (const [x0, s] of [[16, 1], [56, -1]]) {
+    const x = s > 0 ? x0 : x0 - pw;
+    R(x, dy0, pw, 60, '#5a3a22'); for (let yy = dy0 + 4; yy < 256; yy += 8) R(x, yy, pw, 1, '#3a2414');
+    R(s > 0 ? x + pw - 3 : x + 1, dy0 + 30, 2, 3, '#c8a050');
+  }
+  // 二樓樓梯間的門
+  const j = FAC.doorJolt > 0 ? Math.sin(t * 60) * 1.2 : 0;
+  if (FAC.d2 > .05) { const w2 = 16 * FAC.d2; R(534 + j, 128, w2, 48, '#6a4428'); R(535 + j, 132, w2 - 2, 18, '#7a5232'); R(535 + j, 154, w2 - 2, 18, '#7a5232'); if (FAC.d2 > .6) R(536 + j, 152, 2, 3, '#c8a050'); }
+  else { R(548, 128, 3, 48, '#6a4428'); }
+  // 石頭（煤渣磚）
+  const rx = FAC.rock.x; R(rx - 9, FF[1] - 13, 18, 13, '#8a8680'); R(rx - 9, FF[1] - 13, 18, 2, '#a8a49c'); R(rx - 5, FF[1] - 9, 4, 5, '#5a5650'); R(rx + 2, FF[1] - 9, 4, 5, '#5a5650');
+}
+function facWorld() {
+  const visH = BH / ZOOM;
+  camX = BW >= FW ? (FW - BW) / 2 : Math.max(0, Math.min(FW - BW, FAC.cam - BW / 2));
+  CAMY = ZOOM === 1 ? 0 : Math.max(0, Math.min(BH - visH, (FAC.camY || 180) - visH * .62));
+  bctx.fillStyle = '#1d1a18'; bctx.fillRect(0, 0, BW, BH);
+  const sh = FAC.shake > 0 ? (Math.random() * 2 - 1) * FAC.shake * 2.5 : 0;
+  const cx0 = Math.round((-camX + sh) * Q) / Q;
+  bctx.drawImage(facBG(), cx0, 0, FW, BH);
+  bctx.save(); bctx.translate(cx0, 0);
+  facDynamic();
+  entScreen.length = 0;
+  // 落在地上的葉子
+  for (const p of FAC.fx) if (p.k === 'leaf') { bctx.globalAlpha = Math.min(1, p.life / 2); bctx.fillStyle = p.col; bctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1); }
+  bctx.globalAlpha = 1;
+  const vis = FAC.list.filter(a => a.vis).sort((a, b) => a.y - b.y);
+  for (const a of vis) {
+    facDrawActor(a);
+    if (a.kind === 'cat' || a.king) entScreen.push({ who: a.name, x: a.x - camX, y: a.y - (a.kind === 'cat' ? 30 : 22) * a.k - CAMY });
+  }
+  // 特效
+  for (const p of FAC.fx) {
+    const al = p.life / p.max;
+    if (p.k === 'dust') { bctx.fillStyle = `rgba(210,190,160,${.55 * al})`; bctx.beginPath(); bctx.arc(p.x, p.y, p.r * (1.6 - al * .6), 0, 7); bctx.fill(); }
+    else if (p.k === 'ring') { bctx.strokeStyle = `rgba(255,240,200,${al})`; bctx.lineWidth = 1.5; bctx.beginPath(); bctx.arc(p.x, p.y, p.r, Math.PI * .6, Math.PI * 1.4); bctx.stroke(); bctx.beginPath(); bctx.arc(p.x, p.y, p.r * .7, Math.PI * .65, Math.PI * 1.35); bctx.stroke(); }
+    else if (p.k === 'chip') { bctx.fillStyle = '#c8a878'; bctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    else if (p.k === 'smell') {
+      bctx.strokeStyle = `rgba(255,250,235,${.7 * Math.min(1, al * 2)})`; bctx.lineWidth = 1; bctx.beginPath();
+      for (let i = 0; i < 8; i++) { const xx = p.x + i * 2, yy = p.y + Math.sin(FAC.t * 5 + i * .8 + p.ph) * 2; i ? bctx.lineTo(xx, yy) : bctx.moveTo(xx, yy); }
+      bctx.stroke();
+    }
+  }
+  // 頭上的表情
+  for (const a of vis) if (a.emote) drawEmote(a.x, a.y - (a.kind === 'cat' ? 34 : 20) * a.k, a.emote.ch);
+  // 可以調查的地方：閃亮亮
+  if (FAC.phase === 'explore' && FAC.control) for (const h of FAC_HS) if (!FAC.seen.has(h)) {
+    const y = FF[h.fl] - 32 + Math.sin(t * 3 + h.x) * 2, s = 1.5 + Math.sin(t * 5 + h.x) * .8;
+    bctx.fillStyle = '#ffe9a0'; bctx.fillRect(Math.round(h.x - s), Math.round(y), Math.round(s * 2 + 1), 1); bctx.fillRect(Math.round(h.x), Math.round(y - s), 1, Math.round(s * 2 + 1));
+  }
+  // 目標箭頭
+  const tg = FAC.target || (FAC.phase === 'explore' && FAC.control ? { fl: 2, x: FAC.A.fu.x } : null);
+  if (tg) {
+    const x = tg.x, y = FF[tg.fl] - 44 + Math.sin(t * 4) * 3;
+    bctx.fillStyle = '#ff5a36'; bctx.beginPath(); bctx.moveTo(x - 4, y); bctx.lineTo(x + 4, y); bctx.lineTo(x, y + 6); bctx.fill();
+  }
+  // 光線（從窗戶和屋頂破洞照進來）
+  bctx.globalCompositeOperation = 'lighter';
+  const beam = (x0, x1, yTop, yBot, a) => {
+    const off = (yBot - yTop) * .55;
+    bctx.fillStyle = `rgba(255,220,150,${a * (.8 + .2 * Math.sin(t * .7 + x0))})`;
+    bctx.beginPath(); bctx.moveTo(x0, yTop); bctx.lineTo(x1, yTop); bctx.lineTo(x1 - off, yBot); bctx.lineTo(x0 - off, yBot); bctx.fill();
+  };
+  beam(242, 286, 50, FF[2], .06); beam(334, 378, 50, FF[2], .06); beam(292, 368, 200, FF[0], .05);
+  for (const x of [186, 256, 406]) beam(x, x + 26, 118, FF[1], .04);
+  beam(TREE_X - 24, TREE_X + 26, 20, FF[2], .05); beam(TREE2_X - 28, TREE2_X + 24, 20, FF[2], .05);
+  for (let i = 0; i < 24; i++) {   // 灰塵在光裡飄
+    const x = (i * 97 + FAC.t * 4) % FW, y = 40 + (i * 53 % 210) + Math.sin(FAC.t + i) * 4;
+    bctx.fillStyle = `rgba(255,236,180,${.2 + .2 * Math.sin(FAC.t * 2 + i)})`; bctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  bctx.globalCompositeOperation = 'source-over';
+  bctx.restore();
+  // 整體色調
+  bctx.save();
+  bctx.globalCompositeOperation = 'soft-light';
+  const g = bctx.createLinearGradient(BW, 0, 0, BH); g.addColorStop(0, 'rgba(255,196,120,.45)'); g.addColorStop(1, 'rgba(120,70,40,.3)');
+  bctx.fillStyle = g; bctx.fillRect(0, 0, BW, BH);
+  bctx.globalCompositeOperation = 'source-over';
+  if (FAC.tense) { bctx.fillStyle = `rgba(120,20,10,${.1 + .04 * Math.sin(t * 4)})`; bctx.fillRect(0, 0, BW, BH); }
+  if (FAC.fade > 0) { bctx.fillStyle = `rgba(18,14,12,${FAC.fade})`; bctx.fillRect(0, 0, BW, BH); }
+  bctx.restore();
+}
+// 畫在螢幕上（字清楚）：電影黑邊、字幕、小對話泡泡、提示
+function facHints() {
+  const mu = FAC.A.mu;
+  const hp = (a, h) => ({ x: (a.x - camX) * Z, y: (a.y - h * a.k - CAMY) * Z });
+  // 小泡泡
+  ctx.font = 'bold 13px "Microsoft JhengHei", "Noto Sans TC", sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  for (const b of FAC.barks) {
+    if (!b.a.vis) continue;
+    const p = hp(b.a, b.a.kind === 'cat' ? 34 : 24), tw = ctx.measureText(b.text).width + 18;
+    ctx.globalAlpha = Math.min(1, b.life * 3);
+    const rat = b.a.kind === 'rat';
+    ctx.fillStyle = rat ? '#3a2030' : '#fffaf0'; ctx.strokeStyle = rat ? '#ff6a5a' : '#4a3020'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y - 34, tw, 26, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x - 6, p.y - 9); ctx.lineTo(p.x, p.y - 1); ctx.lineTo(p.x + 6, p.y - 9); ctx.fill(); ctx.stroke(); ctx.fillRect(p.x - 7, p.y - 11, 14, 3);
+    ctx.fillStyle = rat ? '#ffd0c8' : '#5a3418'; ctx.fillText(b.text, p.x, p.y - 20);
+    ctx.globalAlpha = 1;
+  }
+  if (!dlg && FAC.control) {
+    const it = facInteract();
+    if (it) { const p = { x: (it.x - camX) * Z, y: (it.y - 44 - CAMY) * Z }; chip(touchText(it.label), p.x, p.y, '#ff5a36'); }
+    else {
+      const pc = FAC.pc, p = hp(mu, 40);
+      if (pc.st) chip('↑↓ 上下樓梯', p.x, p.y, 'rgba(30,24,20,.7)');
+      else for (const st of STAIRS) {
+        if (mu.fl === st.lo && Math.abs(mu.x - st.xb) < 12) chip('↑ 上樓', p.x, p.y, '#ff5a36');
+        if (mu.fl === st.hi && Math.abs(mu.x - st.xt) < 12) chip('↓ 下樓', p.x, p.y, '#ff5a36');
+      }
+    }
+    if (FAC.phase === 'sneak') {
+      const low = mu.fl === 0 || (FAC.pc.st && FAC.pc.st.lo === 0);
+      if (low && !mu.sneak) chip(TOUCH ? '⚠ 打開「潛行」！' : '⚠ 按住 Shift 潛行！', W / 2, H * .3, 'rgba(200,40,30,.92)');
+    }
+  }
+  // 字幕
+  if (FAC.cap && !dlg) {
+    const a = Math.min(1, FAC.cap.life * 2, (FAC.cap.max - FAC.cap.life) * 3);
+    ctx.globalAlpha = a; ctx.font = '19px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    const lines = wrap(FAC.cap.text, Math.min(760, W - 80)), y0 = FAC.cine ? 30 : 120;   // 字幕放上面，不擋住一樓的角色
+    lines.forEach((ln, i) => {
+      const tw = ctx.measureText(ln).width + 24;
+      ctx.fillStyle = 'rgba(15,10,8,.6)'; ctx.fillRect(W / 2 - tw / 2, y0 + i * 28 - 13, tw, 27);
+      ctx.fillStyle = '#fff3d6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ln, W / 2, y0 + i * 28 + 1);
+    });
+    ctx.globalAlpha = 1;
+  }
+  if (FAC.cine && !dlg) chip(FAC.fast ? '▶▶ 快轉中' : (TOUCH ? 'A ▶▶ 快轉' : '空白鍵 ▶▶ 快轉'), W - 20, H - 24, 'rgba(30,24,20,.6)', '#fff3d6', 'right');
+  if (toast) chip(toast.msg, W / 2, H * .2, 'rgba(255,90,54,.92)');
 }
 
 let last = performance.now();
