@@ -1107,10 +1107,11 @@ class Human3D {
     this.shadow = blob(.65);
     this.ang = 0; this.t = Math.random() * 9;
   }
-  pose(dt, moving) {
+  pose(dt, moving, sit = false) {
     this.t += dt; const s = moving ? Math.sin(this.t * 8) : 0;
     this.legs[0].rotation.z = s * .5; this.legs[1].rotation.z = -s * .5;
     if (!this.look.pockets) { this.arms[0].rotation.z = -s * .45; this.arms[1].rotation.z = s * .45; }
+    if (sit) { this.legs[0].rotation.z = this.legs[1].rotation.z = 1.05; this.arms[0].rotation.z = this.arms[1].rotation.z = .45; }   // 坐著：腳往前、手放在腿上
     this.g.position.y = moving ? Math.abs(Math.cos(this.t * 8)) * .05 : 0;
   }
   place(x, y) { this.g.position.x = x; this.g.position.z = y; this.g.rotation.y = this.ang; this.shadow.position.set(x, .03, y); this.g.visible = this.shadow.visible = true; }
@@ -1325,7 +1326,8 @@ function buildHome() {
   C(6, 8.4, .9, .15, '#efe0a0', 0, 18); B(9.6, 8.2, 1.5, 1.5, .15, '#f2dc80');
   // 電視（在前面，面向沙發）：白色加木頭抽屜的電視櫃、電視、聲霸
   B(6.4, 10.2, 8, 1.6, 1.7, '#f6f4f0', 0, true); B(6.7, 10.15, 2.4, .05, 1.2, '#c08a4e', .25); B(11.7, 10.15, 2.4, .05, 1.2, '#c08a4e', .25);
-  B(8, 10.9, 4.8, .2, 2.8, '#151515', 1.75); B(8.15, 10.86, 4.5, .02, 2.5, '#5a7a9a', 1.9); B(8.8, 10.4, 3.2, .35, .3, '#222', 1.7);
+  B(8, 10.9, 4.8, .2, 2.8, '#151515', 1.75); B(8.15, 10.86, 4.5, .02, 2.5, '#5a7a9a', 1.9);
+  HOME.tvLight = new THREE.PointLight('#9ad0ff', 0, 22, 1.4); HOME.tvLight.position.set(hxl(10.4), ft(3.4), ft(9.6)); g.add(HOME.tvLight); B(8.8, 10.4, 3.2, .35, .3, '#222', 1.7);
   // 電視左邊（靠窗）：頂上有藤編貓窩的木頭貓爬架、發財樹；窗邊角落的木椅和紅色靠墊
   C(5.2, 10.9, .28, 6.6, '#c9a46a'); C(5.2, 10.9, 1, .45, '#d8c49a', 6.6, 16, 1.2); HPL.push({ x0: hxl(6.2), x1: hxl(4.2), z0: ft(9.9), z1: ft(11.9), h: ft(7.05), float: true });
   B(4.5, 10.2, 1.4, 1.4, 3.4, '#b08850', 0, true);
@@ -1480,6 +1482,49 @@ const OBJECTIVES = [
 ];
 
 /* ---------- 街上的貓和人 ---------- */
+// 開場：羅傑和小乖下班回家，坐在客廳的沙發上看攝影機拍下的影片
+const ROGER = { shirt: '#2e3548', inner: '#1c1a1e', pants: '#1f2230', skin: '#e8c29c', hair: '#151112', coat: true, pockets: true };
+const XIAOGUAI = { shirt: '#1e1b1c', pants: '#1e1b1c', skin: '#f3d2b5', hair: '#2a1a14', bob: true, coat: true, scarf: '#b98e6a' };
+let INTRO_ON = false, introI = -1;
+const OWNERS = [];
+function introStart() {
+  enterHome(HOME_START[0], HOME_START[1]);
+  if (!OWNERS.length) for (const [name, look, L] of [['羅傑', ROGER, 10.2], ['小乖', XIAOGUAI, 7.4]]) {
+    const b = new Human3D(look); b.g.scale.setScalar(2.4); b.shadow.scale.set(1.2, 1, .9);
+    OWNERS.push({ name, body: b, x: HX + hxl(L), y: HZ + ft(2.75), h: 1.9 });
+  }
+  INTRO_ON = true; introI = -1;
+  cam.lock = true; cam.tx = HX + hxl(8.6); cam.ty = HZ + ft(4.6); cam.distT = cam.dist = 24;
+}
+function introEnd() {
+  INTRO_ON = false; cam.lock = false;
+  for (const o of OWNERS) o.body.hide();
+  if (HOME.tvLight) HOME.tvLight.intensity = 0;
+  cam.tx = player.x; cam.ty = player.y; cam.distT = 21;
+  fade(1, true); fade(0);
+}
+function introUpdate() {
+  const i = dlg ? dlg.i : 99;
+  if (i >= 5) { introEnd(); return; }
+  if (i !== introI) {   // 每一句的反應
+    introI = i;
+    const [R, X] = OWNERS;
+    if (i === 0) bark(R, '📺', 2);
+    if (i === 1) bark(X, '…', 2);
+    if (i === 2) bark(R, '♪', 2);
+    if (i === 4) { bark(R, '!?', 2.5); bark(X, '!', 2.5); }
+  }
+  if (HOME.tvLight) HOME.tvLight.intensity = i >= 3 ? 26 + Math.sin(performance.now() / 90) * 8 + Math.sin(performance.now() / 37) * 5 : 0;
+}
+function introRender() {
+  const i = dlg ? dlg.i : 0;
+  OWNERS.forEach((o, k) => {
+    const stand = i === 4 && k === 0;   // 羅傑嚇得站起來
+    o.body.ang = angOf(0, 1); o.body.pose(DT, false, !stand); o.body.place(o.x, stand ? o.y + ft(2.4) : o.y);
+    o.body.g.position.y = stand ? 0 : ft(1.5) - .9 * 2.4 + .1;
+  });
+  pCat.hide();
+}
 const AMA = { shirt: '#8e5aa8', skin: '#f1c9a5', hair: '#dddddd', pants: '#4a3a48', bob: true };
 const BARISTA = { shirt: '#2f6d5a', skin: '#e6b892', hair: '#3a2a1e', pants: '#2a2f45' };
 const NPCS = [
@@ -2115,7 +2160,7 @@ if (LANG === 'en') {
 document.getElementById('go').addEventListener('click', () => {
   started = true; document.getElementById('title').style.display = 'none';
   if (TOUCH) document.getElementById('touch').classList.add('on');
-  enterHome(HOME_START[0], HOME_START[1]);
+  introStart();
   say(INTRO, () => toast('從臥室出發！走到大門出門'));
 });
 
@@ -2165,7 +2210,7 @@ function update(dt) {
   const ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
   const j = player.jump, charging = j && (j.ph === 'crouch' || j.ph === 'wiggle');
   let mx = 0, my = 0;
-  if (started && !dlg && !charging && (kx || ky) && !(FAC.on && !FAC.control)) {
+  if (started && !dlg && !charging && !INTRO_ON && (kx || ky) && !(FAC.on && !FAC.control)) {
     const rx = Math.cos(cam.base), ry = -Math.sin(cam.base), fx = -Math.sin(cam.base), fy = -Math.cos(cam.base);
     mx = rx * kx - fx * ky; my = ry * kx - fy * ky;
     const l = Math.hypot(mx, my); mx /= l; my /= l;
@@ -2234,6 +2279,7 @@ function update(dt) {
     if (stage === 2 && !dlg && Math.hypot(player.x - factoryDoor[0], player.y - factoryDoor[1]) < 2.2) facStart();
   }
   updateRats(dt);
+  if (INTRO_ON) introUpdate();
   updateLeaves(dt);
   // 鏡頭
   if (!FAC.on && !HOME.on) {   // 自動偏移：找出小貓旁邊那排建築面向哪裡，鏡頭移到看得到正面的那一邊
@@ -2328,6 +2374,7 @@ function render() {
   }
   renderer.render(scene, camera);
 
+  if (INTRO_ON) introRender();
   updateBubbles(DT);
   // 可以按空白鍵的提示
   let pr = null;
@@ -2414,7 +2461,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
