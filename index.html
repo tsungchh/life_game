@@ -1208,7 +1208,7 @@ const INTRO = [
   ['旁白', '▶ 影片回放 — 上午 10:00　Skillman Ave'],
   ['小姆', '（威廉斯堡教堂的十點鐘聲……這是出門的暗號！）'],
   ['小姆', '（從臥室的貓抓碗裡跳出來）走到客廳旁的大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！'],
-  ['提示', '←→ 走路，↑↓ 前後移動。走到大門前按空白鍵出門。到了街上，走到馬路最下緣按住 ↓ 可以過馬路；在路口按 ↑ 或 ↓ 可以轉彎。空白鍵 對話，X（或附近沒東西時按空白鍵）跳：可以跳上貓跳台、中島、桌子，Shift 潛行。'],
+  ['提示', '←→ 走路，↑↓ 前後移動。走到大門前按空白鍵出門。到了街上，走到馬路最下緣按住 ↓ 可以過馬路；在路口按住 ↑ 或 ↓ 可以轉彎（畫面上會出現路口方向盤）。空白鍵 對話，X（或附近沒東西時按空白鍵）跳：可以跳上貓跳台、中島、桌子，Shift 潛行。'],
 ];
 function homeScene() {
   say([
@@ -1415,7 +1415,7 @@ function enter(nav, y) {
 }
 function inCorner(end) {
   const s = cur();
-  return end === 'left' ? player.x < s.leftW + SIDEWALK : player.x > s.len - s.rightW - SIDEWALK;
+  return end === 'left' ? player.x < s.leftW + SIDEWALK + 4 : player.x > s.len - s.rightW - SIDEWALK - 4;
 }
 function flash(msg) { toast = { msg, t: 2.2 }; }
 
@@ -1506,12 +1506,17 @@ function update(dt) {
     // 路口轉彎 / 過馬路
     const end = inCorner('left') ? 'left' : inCorner('right') ? 'right' : null;
     const E = end ? end[0].toUpperCase() + end.slice(1) : '';
-    if (dy < 0 && player.y <= Y_MIN && end) {
-      if (s.nav['up' + E]) { enter(s.nav['up' + E], 200); flash(`轉進 ${cur().street}`); } else flash('這個方向沒有路');
+    const turned = () => { const c = cur(), right = player.x < c.len / 2; flash(`轉進 ${c.street}：往 ${right ? '→' : '←'} 走是往${COMPASS[right ? RIGHT_OF[c.face] : LEFT_OF[c.face]]}`); };
+    if (dy < 0 && end && s.nav['up' + E]) {
+      downHold += dt;
+      if (downHold > .22) { enter(s.nav['up' + E], 200); downHold = 0; turned(); }
+    } else if (dy < 0 && end && player.y <= Y_MIN) { if (!toast) flash('這個方向沒有路'); }
+    else if (dy > 0 && end && s.nav['down' + E]) {
+      downHold += dt;
+      if (downHold > .22) { enter(s.nav['down' + E], 170); downHold = 0; turned(); }
     } else if (dy > 0 && player.y >= Y_MAX) {
       downHold += dt;
-      if (end && s.nav['down' + E] && downHold > .25) { enter(s.nav['down' + E], 170); downHold = 0; flash(`過馬路，轉進 ${cur().street}`); }
-      else if (!end && s.nav.cross && downHold > .35) {
+      if (!end && s.nav.cross && downHold > .35) {
         const nx = s.len - player.x; player.s = s.nav.cross; player.x = nx; player.y = 166; hist = []; downHold = 0;
         flash('過馬路到對面');
       }
@@ -2009,23 +2014,34 @@ function chip(text, x, y, bg = 'rgba(58,34,20,.85)', fg = '#fff', align = 'cente
   ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(lx, y - 13, w, 26, 6); ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 8, y + 1);
 }
+// 路口的方向盤：畫面上的 ↑↓←→ 各是哪個方位、通到哪條街
+function crossroad(s, end, cross, dir) {
+  const E = end === 'left' ? 'Left' : 'Right', face = s.face, at = inCorner(end);
+  const cx = W / 2, cy = Math.max(190, H * .36), ORANGE = '#ff5a36', BROWN = 'rgba(58,34,20,.88)', GREY = 'rgba(70,64,60,.55)';
+  ctx.fillStyle = 'rgba(30,20,14,.45)'; ctx.beginPath(); ctx.roundRect(cx - 250, cy - 78, 500, 156, 18); ctx.fill();
+  const up = s.nav['up' + E], down = s.nav['down' + E], go = s.nav[end];
+  const fw = end === 'left' ? '←' : '→', bw = end === 'left' ? '→' : '←', bdir = end === 'left' ? RIGHT_OF[face] : LEFT_OF[face];
+  chip(up ? `↑ 往${COMPASS[face]}：轉進 ${SC[up.to].street}` : `↑ ${COMPASS[face]}：沒有路`, cx, cy - 48, up ? (at ? ORANGE : BROWN) : GREY);
+  chip(down ? `↓ 往${COMPASS[BACK_OF[face]]}：過馬路轉進 ${SC[down.to].street}` : `↓ ${COMPASS[BACK_OF[face]]}：沒有路`, cx, cy + 48, down ? (at ? ORANGE : BROWN) : GREY);
+  const side = (arrow, text, col, isLeft) => chip(`${arrow} ${text}`, isLeft ? cx - 34 : cx + 34, cy, col, '#fff', isLeft ? 'right' : 'left');
+  side(fw, go ? `往${COMPASS[dir]}：${s.street}` : `${COMPASS[dir]}：地圖邊界`, go ? BROWN : GREY, end === 'left');
+  side(bw, `往${COMPASS[bdir]}：回頭`, BROWN, end !== 'left');
+  ctx.fillStyle = 'rgba(31,111,62,.95)'; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('路口', cx, cy + 1);
+  ctx.font = 'bold 13px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fff3d6';
+  ctx.fillText(at ? (TOUCH ? '按住 ▲ 或 ▼ 轉彎' : '按住 ↑ 或 ↓ 轉彎') + `（${cross}）` : `再往${fw}走到斑馬線旁，就可以按 ↑ ↓ 轉彎`, cx, cy - 66);
+}
 function renderHints(s) {
   if (dlg) return;
   const face = s.face;
   // 左右兩端：繼續走 / 轉彎
   if (!s.interior) for (const end of ['left', 'right']) {
     const E = end === 'left' ? 'Left' : 'Right', cross = names(end === 'left' ? s.left : s.right);
-    const nearEnd = end === 'left' ? player.x < 14 : player.x > s.len - 14;
+    const nearEnd = end === 'left' ? player.x < Math.min(14, s.len / 2) : player.x >= Math.max(s.len - 14, s.len / 2);
     if (!nearEnd) continue;
     const x = end === 'left' ? 16 : W - 16, al = end === 'left' ? 'left' : 'right';
     const dir = end === 'left' ? LEFT_OF[face] : RIGHT_OF[face];
-    let y = H * .30;
-    chip(`${end === 'left' ? '←' : '→'} ${s.nav[end] ? s.street + ' 往' + COMPASS[dir] : '地圖邊界'}`, x, y, undefined, undefined, al); y += 32;
-    chip(`路口：${cross}`, x, y, 'rgba(31,111,62,.9)', '#fff', al); y += 32;
-    if (inCorner(end)) {
-      if (s.nav['up' + E]) { chip(`↑ 轉進 ${SC[s.nav['up' + E].to].street} 往${COMPASS[face]}`, x, y, undefined, undefined, al); y += 32; }
-      if (s.nav['down' + E]) chip(`↓ 過馬路轉進 ${SC[s.nav['down' + E].to].street} 往${COMPASS[BACK_OF[face]]}`, x, y, undefined, undefined, al);
-    }
+    crossroad(s, end, cross, dir);
   }
   if (player.y > Y_MAX - 6 && !inCorner('left') && !inCorner('right') && s.nav.cross) chip('按住 ↓ 過馬路到對面', W / 2, H - 40);
   const ni = nearestInteract();
@@ -2073,7 +2089,7 @@ function renderHUD(s) {
   ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff'; ctx.fillText(`REC  ${timeStr}`, 44, 31);
   ctx.font = '13px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-  ctx.fillStyle = '#fff3d6'; ctx.fillText(FAC.on ? '📍 工廠廢墟（秘密基地）· ' + FLOOR_NAME[FAC.A.mu.fl] : s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· 面向${COMPASS[s.face]}`, 22, 56);
+  ctx.fillStyle = '#fff3d6'; ctx.fillText(FAC.on ? '📍 工廠廢墟（秘密基地）· ' + FLOOR_NAME[FAC.A.mu.fl] : s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· ←${COMPASS[LEFT_OF[s.face]]} →${COMPASS[RIGHT_OF[s.face]]} ↑${COMPASS[s.face]} ↓${COMPASS[BACK_OF[s.face]]}`, 22, 56);
   ctx.fillStyle = '#ffd27a'; ctx.fillText('目標：' + (FAC.on ? touchText(FAC.obj) : (s.interior && OBJECTIVES[stage].at && OBJECTIVES[stage].at.s !== HOME.id ? '走到餐廳旁的黑色大門出門 → ' : '') + OBJECTIVES[stage].text), 22, 80);
 
   if (!s.interior && !FAC.on) {
