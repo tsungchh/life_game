@@ -1,0 +1,10 @@
+{
+  "name": "小姆的威廉斯堡冒險",
+  "short_name": "小姆",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1d1a18",
+  "theme_color": "#1d1a18",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
