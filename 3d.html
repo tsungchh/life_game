@@ -11,8 +11,9 @@
 <style>
   html, body { margin: 0; height: 100%; background: #f2d9b8; overflow: hidden; color: #3a2414; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
   body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
-  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(60,30,10,.35) 100%); }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; filter: saturate(.82) contrast(.9) brightness(1.06) sepia(.12); }   /* 不透明水彩的色調 */
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 60%, rgba(120,80,40,.22) 100%); }
+  #paper { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .5; }
   .chip { position: fixed; background: rgba(58,34,20,.85); color: #fff3d6; border-radius: 8px; padding: 4px 9px; font-size: 14px; font-weight: bold; white-space: nowrap; pointer-events: none; }
   #info { left: calc(10px + env(safe-area-inset-left)); top: 10px; line-height: 1.45; font-weight: normal; }
   #info b { font-size: 16px; }
@@ -50,7 +51,7 @@
 </head>
 <body>
 <canvas id="gl"></canvas>
-<div id="vig"></div>
+<div id="vig"></div><div id="paper"></div>
 <div id="info" class="chip"></div>
 <canvas id="mini"></canvas>
 <div id="prompt" class="chip"></div>
@@ -177,14 +178,24 @@ const locPt = l => walkPt(l.s, l.x, l.d);
 /* =========================================================
    THREE.js
    ========================================================= */
+// 紙的顆粒感（像不透明水彩印在明信片上）
+{
+  const c2 = document.createElement('canvas'); c2.width = c2.height = 256;
+  const c = c2.getContext('2d'), r = rng(21);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) { const g = 200 + Math.floor(r() * 50); c.fillStyle = `rgba(${g},${g - 8},${g - 20},${.25 + r() * .3})`; c.fillRect(r() * 256, r() * 256, 1 + r() * 1.5, 1 + r() * 1.5); }
+  c.strokeStyle = 'rgba(180,160,130,.12)'; c.lineWidth = 1;
+  for (let i = 0; i < 70; i++) { const x = r() * 256, y = r() * 256, a = r() * 6.28, l = 6 + r() * 16; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a + 1) * l / 2, y + Math.sin(a + 1) * l / 2, x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+  document.getElementById('paper').style.background = `url(${c2.toDataURL()})`;
+}
 const cv = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const FOG = new THREE.Color('#f0d6b2');
+const FOG = new THREE.Color('#f3e4c4');
 scene.background = FOG;
 scene.fog = new THREE.Fog(FOG, 75, 170);
 const camera = new THREE.PerspectiveCamera(36, 1, 1, 400);
@@ -198,8 +209,8 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-scene.add(new THREE.HemisphereLight('#fff1d8', '#9a8670', 1.55));
-const sun = new THREE.DirectionalLight('#ffe0b0', 2.3);
+scene.add(new THREE.HemisphereLight('#fff6e4', '#c8b48e', 2.1));   // 日式插畫：亮、暖、陰影淡淡帶顏色
+const sun = new THREE.DirectionalLight('#fff0d2', 1.55);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 200 });
@@ -232,22 +243,22 @@ const ground = (() => {
   const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
   const c = c2.getContext('2d');
   const T = (x, y) => [(x - GX0) * GPX, (y - GY0) * GPX];
-  c.fillStyle = '#8f8a6c'; c.fillRect(0, 0, W, H);                       // 後院
+  c.fillStyle = '#b4b47e'; c.fillRect(0, 0, W, H);                       // 後院
   const r = rng(7);
   for (let i = 0; i < 9000; i++) { c.fillStyle = r() < .5 ? 'rgba(70,90,40,.18)' : 'rgba(120,100,70,.15)'; c.fillRect(r() * W, r() * H, 3, 3); }
   const stroke = (w, col, cap = 'round') => {
     c.strokeStyle = col; c.lineCap = cap; c.lineJoin = 'round';
     for (const rd of ROADS) { c.lineWidth = (typeof w === 'function' ? w(rd) : w) * GPX; c.beginPath(); rd.pts.forEach((p, i) => { const q = T(p[0], p[1]); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.stroke(); }
   };
-  stroke(rd => rd.w + SIDEWALK * 2, '#cfc7b6');                           // 人行道
+  stroke(rd => rd.w + SIDEWALK * 2, '#ece0c4');                           // 人行道
   // 人行道的接縫
   c.save(); c.globalCompositeOperation = 'source-atop';
   c.strokeStyle = 'rgba(120,110,95,.25)'; c.lineWidth = 1;
   for (let y = 0; y < H; y += 6) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
   for (let x = 0; x < W; x += 6) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
   c.restore();
-  stroke(rd => rd.w + .7, '#8d887e');                                     // 路緣石
-  stroke(rd => rd.w, '#56555b');                                          // 柏油路
+  stroke(rd => rd.w + .7, '#c8b99c');                                     // 路緣石
+  stroke(rd => rd.w, '#8e8882');                                          // 柏油路
   for (let i = 0; i < 26000; i++) { const x = r() * W, y = r() * H; c.fillStyle = r() < .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.06)'; c.fillRect(x, y, 2, 2); }
   // 大馬路的中線
   c.setLineDash([3 * GPX, 3 * GPX]);
@@ -275,7 +286,7 @@ const ground = (() => {
   // 行道樹的樹穴
   for (const t of TREES) { const q = T(t.x, t.y); c.fillStyle = '#5a4630'; c.fillRect(q[0] - .7 * GPX, q[1] - .7 * GPX, 1.4 * GPX, 1.4 * GPX); c.fillStyle = 'rgba(90,120,50,.6)'; c.fillRect(q[0] - .5 * GPX, q[1] - .5 * GPX, GPX, GPX); }
   const tex = new THREE.CanvasTexture(c2);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO; tex.magFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO; tex.magFilter = THREE.LinearFilter;
   return tex;
 });
 
@@ -330,7 +341,7 @@ const groundTex = ground();
   g.rotation.x = -Math.PI / 2; g.position.set((GX0 + GX1) / 2, 0, (GY0 + GY1) / 2); g.receiveShadow = true;
   scene.add(g);
   const far = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshBasicMaterial({ color: '#c9b898' }));
-  far.rotation.x = -Math.PI / 2; far.position.set((GX0 + GX1) / 2, -.05, (GY0 + GY1) / 2); scene.add(far);
+  far.rotation.x = -Math.PI / 2; far.position.set((GX0 + GX1) / 2, -.05, (GY0 + GY1) / 2); far.material.color.set('#e2d4ae'); scene.add(far);
 }
 
 /* ---------- 建築：OpenStreetMap 的真實建築輪廓長成立體的樓，臨街那面貼上 2D 版畫好的店面 ---------- */
@@ -392,18 +403,18 @@ function wallTex(si, win) {
     c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(wx - 1, 28, 14, 2);
   }
   const t = new THREE.CanvasTexture(c2);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = ANISO;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.anisotropy = ANISO;
   WALL_TEX.set(key, t); return t;
 }
 const roofTex = (() => {   // 柏油屋頂：灰色、補丁、接縫
   const c2 = document.createElement('canvas'); c2.width = c2.height = 64;
   const c = c2.getContext('2d'), r = rng(3);
-  c.fillStyle = '#77706a'; c.fillRect(0, 0, 64, 64);
+  c.fillStyle = '#a49688'; c.fillRect(0, 0, 64, 64);
   for (let i = 0; i < 500; i++) { c.fillStyle = r() < .5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.08)'; c.fillRect(r() * 64, r() * 64, 2, 2); }
   for (let i = 0; i < 5; i++) { c.fillStyle = r() < .5 ? 'rgba(40,36,34,.25)' : 'rgba(200,190,170,.15)'; c.fillRect(r() * 56, r() * 56, 6 + r() * 14, 6 + r() * 10); }
   c.fillStyle = 'rgba(0,0,0,.12)'; for (let y = 0; y < 64; y += 16) c.fillRect(0, y, 64, 1);
   const t = new THREE.CanvasTexture(c2);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = ANISO;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.anisotropy = ANISO;
   return t;
 })();
 const WALLS = new Map();   // key → Acc
@@ -506,7 +517,7 @@ for (const s of BLD_SCENES) {
     }
   }
   const tex = new THREE.CanvasTexture(c2);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.anisotropy = ANISO;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.anisotropy = ANISO;
   FA.mesh(cutaway(new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: .5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })), false);
 }
 // 真實的建築輪廓：長成樓（臨街的面切掉，交給貼圖的店面）
@@ -553,7 +564,7 @@ SOLID.mesh(cutaway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THR
 for (const [col, acc] of AWN) {
   const c2 = document.createElement('canvas'); c2.width = 8; c2.height = 4;
   const c = c2.getContext('2d'); c.fillStyle = col; c.fillRect(0, 0, 4, 4); c.fillStyle = '#f2efe6'; c.fillRect(4, 0, 4, 4);
-  const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter;
+  const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter;
   acc.mesh(cutaway(new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide })));
 }
 
@@ -563,22 +574,33 @@ function addMesh(geo, mat, x, y, z, ry = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry;
   m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
 }
-{   // 行道樹：樹幹 + 三團低多邊形的秋天樹葉
-  const trunkG = new THREE.CylinderGeometry(.13, .2, 3, 6); trunkG.translate(0, 1.5, 0);
-  const leafG = new THREE.IcosahedronGeometry(1, 0);
-  const trunks = new THREE.InstancedMesh(trunkG, lam('#5a3e2a'), TREES.length);
-  const leaves = new THREE.InstancedMesh(leafG, cutaway(lam('#ffffff', { flatShading: true })), TREES.length * 3);
+{   // 行道樹：像日式插畫那樣，彎彎的樹幹和枝條，上面一團一團扁扁的雲朵形樹葉（上面亮、下面暗兩個色調）
+  const G2 = (() => { const t = new THREE.DataTexture(new Uint8Array([200, 200, 200, 255, 255, 255, 255, 255]), 2, 1); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+  const trunkG = new THREE.CylinderGeometry(.12, .2, 2.8, 7); trunkG.translate(0, 1.4, 0);
+  const branchG = new THREE.CylinderGeometry(.05, .09, 1.6, 6); branchG.translate(0, .8, 0);
+  const padG = new THREE.SphereGeometry(1, 14, 8);
+  const PADS = [[0, 4.3, 0, 1.25], [1.1, 3.7, .3, 1.0], [-1.0, 3.5, -.4, 1.05], [.3, 3.4, -1.0, .9], [-.4, 3.8, 1.0, .95], [.5, 4.9, .2, .85]];
+  const BR = [[.9, .5], [-.9, 3.6], [.8, 2.0]];   // 枝條：往外傾的角度、方向
+  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshToonMaterial({ color: '#8a5a3a', gradientMap: G2 }), TREES.length);
+  const branches = new THREE.InstancedMesh(branchG, new THREE.MeshToonMaterial({ color: '#8a5a3a', gradientMap: G2 }), TREES.length * BR.length);
+  const pads = new THREE.InstancedMesh(padG, cutaway(new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: G2 })), TREES.length * PADS.length);
+  const GREENS = [['#a8cc46', '#94c03c'], ['#b9d65a', '#a2c84a'], ['#9cc444', '#86b43a'], ['#e8c25a', '#dcae46'], ['#e89a4a', '#d9883e']];
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), S = new THREE.Vector3(), V = new THREE.Vector3(), E = new THREE.Euler();
   TREES.forEach((t, i) => {
-    M.compose(V.set(t.x, 0, t.y), Qt.identity(), S.set(t.s, t.s, t.s)); trunks.setMatrixAt(i, M);
-    [[0, 3.6, 0, 1.9], [.9, 4.4, .3, 1.3], [-.8, 4.1, -.5, 1.4]].forEach(([dx, dy, dz, r], k) => {
-      E.set(i + k, i * 2.3 + k, 0); Qt.setFromEuler(E);
-      M.compose(V.set(t.x + dx * t.s, dy * t.s, t.y + dz * t.s), Qt, S.set(r * t.s, r * t.s * .85, r * t.s));
-      leaves.setMatrixAt(i * 3 + k, M); leaves.setColorAt(i * 3 + k, new THREE.Color(t.c[k]));
+    const r = rng(i * 13 + 1), pal = GREENS[r() < .72 ? Math.floor(r() * 3) : 3 + Math.floor(r() * 2)], s = t.s * 1.1;
+    M.compose(V.set(t.x, 0, t.y), Qt.setFromEuler(E.set((r() - .5) * .12, 0, (r() - .5) * .12)), S.set(s, s, s)); trunks.setMatrixAt(i, M);
+    BR.forEach(([tilt, dir], k) => {
+      M.compose(V.set(t.x, (2.2 + k * .3) * s, t.y), Qt.setFromEuler(E.set(0, dir + r() * .5, tilt, 'YXZ')), S.set(s, s, s));
+      branches.setMatrixAt(i * BR.length + k, M);
+    });
+    PADS.forEach(([dx, dy, dz, rr], k) => {
+      const q = rr * s * (.9 + r() * .2);
+      M.compose(V.set(t.x + dx * s, dy * s, t.y + dz * s), Qt.identity(), S.set(q * 1.15, q * .48, q));
+      pads.setMatrixAt(i * PADS.length + k, M); pads.setColorAt(i * PADS.length + k, new THREE.Color(pal[k % 2]));
     });
   });
-  trunks.castShadow = leaves.castShadow = true; leaves.receiveShadow = true;
-  scene.add(trunks, leaves);
+  trunks.castShadow = branches.castShadow = pads.castShadow = true; pads.receiveShadow = true;
+  scene.add(trunks, branches, pads);
 }
 {   // 屋頂上的水塔（紐約特色）和冷氣機
   const tankG = new THREE.CylinderGeometry(1.1, 1.1, 1.8, 10), capG = new THREE.ConeGeometry(1.25, .8, 10), legG = new THREE.BoxGeometry(.12, 1.2, .12), acG = new THREE.BoxGeometry(1.6, .9, 1.1);
@@ -648,7 +670,7 @@ for (const rd of ROADS) for (let i = 1; i < rd.pts.length; i++) {
 {
   const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 8;
   const c = c2.getContext('2d'); for (let x = 0; x < 64; x += 8) { c.fillStyle = (x / 8) % 2 ? '#f2efe6' : '#e8661e'; c.fillRect(x, 0, 8, 8); }
-  const stripe = new THREE.CanvasTexture(c2); stripe.colorSpace = THREE.SRGBColorSpace; stripe.magFilter = THREE.NearestFilter;
+  const stripe = new THREE.CanvasTexture(c2); stripe.colorSpace = THREE.SRGBColorSpace; stripe.magFilter = THREE.LinearFilter;
   const barG = new THREE.BoxGeometry(2.6, .32, .1), legG = new THREE.BoxGeometry(.1, 1.1, .1);
   const barM = lam('#ffffff', { map: stripe }), legM = lam('#555');
   for (const B of BARRIERS) {
@@ -693,10 +715,10 @@ const PITCH = 46 * Math.PI / 180;   // 鏡頭往下看的角度
 /* =========================================================
    角色：低多邊形的 3D 小模型（顏色、花紋跟 2D 版一樣），卡通光影 + 深棕色描邊
    ========================================================= */
-const GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([110, 110, 110, 255, 185, 185, 185, 255, 255, 255, 255, 255]), 3, 1); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([196, 196, 196, 255, 228, 228, 228, 255, 255, 255, 255, 255]), 3, 1); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 const TOONS = new Map();
 const toon = col => { if (!TOONS.has(col)) TOONS.set(col, new THREE.MeshToonMaterial({ color: col, gradientMap: GRAD })); return TOONS.get(col); };
-const OUTLINE = new THREE.MeshBasicMaterial({ color: '#3a2214', side: THREE.BackSide });
+const OUTLINE = new THREE.MeshBasicMaterial({ color: '#3a2214', side: THREE.BackSide }); OUTLINE.visible = false;   // 日式插畫風：不畫描邊
 const SPH = new THREE.SphereGeometry(1, 14, 10), SPH_LO = new THREE.SphereGeometry(1, 8, 6);
 const HEMI = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 8), CONE = new THREE.ConeGeometry(1, 1, 8), BOX = new THREE.BoxGeometry(1, 1, 1);
