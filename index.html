@@ -1333,7 +1333,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 /* ---------- 手機觸控：方向鍵、A 鍵、潛行、全螢幕 ---------- */
-if (TOUCH) document.getElementById('touch').classList.add('on');
+const TOUCH_EL = document.getElementById('touch');
+if (TOUCH) TOUCH_EL.classList.add('on');
 function holdButton(id, code) {
   const el = document.getElementById(id);
   const on = e => { e.preventDefault(); audioStart(); keys[code] = true; el.classList.add('down'); try { el.setPointerCapture(e.pointerId); } catch (_) {} };
@@ -1982,8 +1983,9 @@ function render() {
   // 小螢幕（手機）把介面縮小
   const U = Math.max(.5, Math.min(1, H / 620, W / 1050)), sW = W, sH = H, sZ = Z;
   W /= U; H /= U; Z /= U; ctx.save(); ctx.scale(U, U);
-  if (title) renderTitle();
+  if (TOUCH && TOUCH_EL.classList.contains('on') === title) TOUCH_EL.classList.toggle('on', !title);   // 標題畫面先不顯示按鈕
   if (TOUCH) { const lab = !title && !dlg && !FAC.on && !nearestInteract() ? '跳' : 'A'; if (bA.textContent !== lab) bA.textContent = lab; }
+  if (title) renderTitle();
   else { if (FAC.on) facHints(); else { renderTalk(); renderHints(s); } if (!(FAC.on && FAC.cine)) renderHUD(s); if (dlg) renderDialog(); }
   ctx.restore(); W = sW; H = sH; Z = sZ;
   if (TOUCH && H > W) {   // 直的拿手機
