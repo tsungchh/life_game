@@ -756,26 +756,46 @@ class Cat3D {
     }
     // 頭
     const H = this.head = grp(T, [.76, .3, 0]); H.scale.setScalar(1.3);
-    part(H, SPH, p.body, [0, 0, 0], [.19, .17, .2], { outline: 1.07, shadow: true });
-    if (p.headSpot) part(H, SPH, p.headSpot, [-.01, .07, -.07], [.14, .12, .12]);
-    if (p.blaze) {   // 臉的上半部和後腦勺深棕色，中間留一道白色倒 V，臉頰白色蓬毛
-      part(H, SPH, p.mask, [-.05, .05, 0], [.16, .15, .19]);
-      for (const z of [.1, -.1]) part(H, SPH, p.mask, [.05, .05, z], [.15, .13, .095]);
-      for (const z of [.11, -.11]) part(H, SPH_LO, '#ffffff', [.08, -.08, z], [.1, .08, .08]);
-    } else if (p.mask) { for (const z of [.075, -.075]) part(H, SPH, p.mask, [.06, .03, z], [.13, .11, .1]); }
-    part(H, SPH, p.blaze || p.mask ? '#ffffff' : p.body, [.14, -.06, 0], [.08, .065, .1]);   // 嘴邊
-    part(H, SPH_LO, '#e88a9a', [.215, -.035, 0], [.025, .02, .028]);                     // 鼻子
     this.eyes = [];
-    for (const z of [.085, -.085]) {
-      const E = grp(H, [p.blaze ? .19 : .15, p.blaze ? .05 : .035, z]); if (p.blaze) E.scale.setScalar(.85);
-      part(E, SPH_LO, p.eye, [0, 0, 0], p.blaze ? [.03, .04, .055] : [.035, .045, .045]);
-      part(E, SPH_LO, '#141414', [.022, 0, 0], [.018, .034, .022]);
-      part(E, SPH_LO, '#ffffff', [.03, .015, z > 0 ? -.01 : .01], [.008, .01, .01]);
-      this.eyes.push(E);
-    }
-    for (const z of [.1, -.1]) {
-      part(H, CONE, p.ear, [-.02, .17, z], [.07, .15, .06], { rot: [z > 0 ? .3 : -.3, 0, -.1] });
-      part(H, CONE, '#f1a7b0', [.0, .16, z * .97], [.04, .1, .03], { rot: [z > 0 ? .3 : -.3, 0, -.1] });
+    if (p.blaze) {
+      // 小姆：倒三角的臉（上面寬、往下收到尖尖的下巴），深棕色面罩中間一道白色倒 V，細長往上挑的杏眼，大耳朵
+      part(H, SPH, p.body, [0, .03, 0], [.18, .16, .225], { outline: 1.07, shadow: true });
+      part(H, SPH, '#ffffff', [.08, -.07, 0], [.11, .08, .115], { outline: 1.06 });
+      part(H, SPH, p.mask, [-.05, .07, 0], [.16, .14, .215]);
+      for (const z of [.115, -.115]) part(H, SPH, p.mask, [.04, .07, z], [.15, .115, .105]);
+      part(H, SPH, '#ffffff', [.15, -.07, 0], [.06, .05, .075]);   // 嘴邊
+      part(H, SPH, '#ffffff', [.11, -.125, 0], [.05, .04, .055]);  // 尖下巴
+      part(H, SPH_LO, '#e88a9a', [.205, -.045, 0], [.02, .016, .022]);
+      for (const z of [.088, -.088]) {
+        const E = grp(H, [.19, .072, z]); E.rotation.x = z > 0 ? -.24 : .24; E.rotation.y = z > 0 ? -.15 : .15;
+        part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .036, .066]);   // 眼線
+        part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .03, .06]);
+        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.01 : .01], [.012, .026, .016]);
+        part(E, SPH_LO, '#ffffff', [.025, .012, z > 0 ? -.02 : .02], [.006, .008, .008]);
+        this.eyes.push(E);
+      }
+      for (const z of [.13, -.13]) {
+        const rot = [z > 0 ? .42 : -.42, 0, -.12];
+        part(H, CONE, p.ear, [-.03, .2, z], [.11, .25, .085], { rot });
+        part(H, CONE, '#f1a7b0', [-.005, .19, z * .97], [.065, .17, .045], { rot });
+      }
+    } else {
+      part(H, SPH, p.body, [0, 0, 0], [.19, .17, .2], { outline: 1.07, shadow: true });
+      if (p.headSpot) part(H, SPH, p.headSpot, [-.01, .07, -.07], [.14, .12, .12]);
+      if (p.mask) { for (const z of [.075, -.075]) part(H, SPH, p.mask, [.06, .03, z], [.13, .11, .1]); }
+      part(H, SPH, p.mask ? '#ffffff' : p.body, [.14, -.06, 0], [.08, .065, .1]);   // 嘴邊
+      part(H, SPH_LO, '#e88a9a', [.215, -.035, 0], [.025, .02, .028]);            // 鼻子
+      for (const z of [.085, -.085]) {
+        const E = grp(H, [.15, .035, z]);
+        part(E, SPH_LO, p.eye, [0, 0, 0], [.035, .045, .045]);
+        part(E, SPH_LO, '#141414', [.022, 0, 0], [.018, .034, .022]);
+        part(E, SPH_LO, '#ffffff', [.03, .015, z > 0 ? -.01 : .01], [.008, .01, .01]);
+        this.eyes.push(E);
+      }
+      for (const z of [.1, -.1]) {
+        part(H, CONE, p.ear, [-.02, .17, z], [.07, .15, .06], { rot: [z > 0 ? .3 : -.3, 0, -.1] });
+        part(H, CONE, '#f1a7b0', [.0, .16, z * .97], [.04, .1, .03], { rot: [z > 0 ? .3 : -.3, 0, -.1] });
+      }
     }
     this.shadow = blob(.75 * k);
     this.ang = 0; this.t = Math.random() * 9;
