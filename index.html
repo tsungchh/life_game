@@ -868,7 +868,7 @@ class Cat3D {
   // 姿勢：moving 走路、sit 坐著、jump 跳（跟玩家的 jump 狀態一樣）
   pose(dt, { moving = false, sit = false, jump = null, vz = 0, speed = 1, sneak = false, hiss = false, scratch = false } = {}) {
     this.t += dt * (moving ? speed : 1);
-    const t = this.t, T = this.torso, k = this.k;
+    const t = this.t, T = this.torso, k = this.k * (HOME.on ? .75 : 1);   // 家裡的貓小一點（跟家具的比例）
     let sx = 1, sy = 1, rz = 0, ty = .4, wig = 0;
     const sw = moving ? Math.sin(t * 13) * .6 : 0;
     this.legs.forEach((L, i) => { L.rotation.z = (i === 0 || i === 3 ? sw : -sw); L.scale.y = 1; });
@@ -1052,7 +1052,7 @@ const CARS = [];
    ========================================================= */
 const HOME = { on: false, built: false };
 const HX = P_SL[0] + 860, HZ = P_SL[1];   // 家裡放在遠離街道的地方
-const HS = .6, HLEN = 57 * HS, HDEP = 12 * HS, HWALL = 9 * HS, STUDY = 9;   // 書房角落往後突出 9 英尺
+const HS = .85, HLEN = 57 * HS, HDEP = 12 * HS, HWALL = 9 * HS, STUDY = 9;   // 書房角落往後突出 9 英尺
 const ft = v => v * HS;
 const hxl = L => ft(57 - L);                // 英尺 L → 家裡的 x（公尺）
 const HPL = [];   // 家具：可以跳上去、會擋路 { x0, x1, z0, z1, h, float }（公尺）
@@ -1226,7 +1226,7 @@ function buildHome() {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(4), ft(1)), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.rotation.x = -Math.PI / 2; m.position.set(hxl(L), .04, ft(z)); g.add(m);
   }
   // 室內暖色的燈
-  for (const [L, z, col, k] of [[4.4, 3.2, '#ffc880', 7], [7, -5, '#ffd8a0', 5], [25.5, 5, '#ffd8a0', 6], [50, 4, '#ffd090', 6]]) { const l = new THREE.PointLight(col, k, 14, 1.6); l.position.set(hxl(L), ft(7), ft(z)); g.add(l); }
+  for (const [L, z, col, k] of [[4.4, 3.2, '#ffc880', 7], [7, -5, '#ffd8a0', 5], [25.5, 5, '#ffd8a0', 6], [50, 4, '#ffd090', 6]]) { const l = new THREE.PointLight(col, k * 1.6, 20, 1.6); l.position.set(hxl(L), ft(7), ft(z)); g.add(l); }
   g.visible = false;
 }
 function enterHome(x = HOME_DOOR_IN[0], z = HOME_DOOR_IN[1] + .4) {
@@ -1234,7 +1234,7 @@ function enterHome(x = HOME_DOOR_IN[0], z = HOME_DOOR_IN[1] + .4) {
   HOME.on = true; HOME.g.visible = true;
   player.x = HX + x; player.y = HZ + z; player.h = 0; player.vz = 0; player.jump = null; player.angT = player.ang = angOf(0, 1);
   HOME.saved = { distT: cam.distT };
-  cam.distT = 16; cam.pitch = .78; cam.base = 0; cam.tx = player.x; cam.ty = player.y;
+  cam.distT = 21; cam.pitch = .78; cam.base = 0; cam.tx = player.x; cam.ty = player.y;
   scene.background = new THREE.Color('#3a2c22'); scene.fog.color.set('#3a2c22');
   for (const f of followers) { f.x = player.x + (Math.random() - .5) * 2; f.y = player.y + .5 + Math.random(); f.h = 0; }
   trail.length = 0;
@@ -1984,7 +1984,7 @@ function update(dt) {
     const rx = Math.cos(cam.base), ry = -Math.sin(cam.base), fx = -Math.sin(cam.base), fy = -Math.cos(cam.base);
     mx = rx * kx - fx * ky; my = ry * kx - fy * ky;
     const l = Math.hypot(mx, my); mx /= l; my /= l;
-    const sp = SPEED * (j && j.ph === 'land' ? .4 : 1) * (sneaking() ? .45 : 1) * (FAC.on ? .8 : 1);
+    const sp = SPEED * (j && j.ph === 'land' ? .4 : 1) * (sneaking() ? .45 : 1) * (FAC.on ? .8 : HOME.on ? 1.15 : 1);
     if (!tryMove(player.x + mx * sp * dt, player.y + my * sp * dt) && !FAC.on && !HOME.on && player.t - lastWall > 2.5 && !allowed(player.x + mx * 2, player.y + my * 2)) { lastWall = player.t; toast('這邊以後再開放，先在 Lorimer St 和 Skillman Ave 逛逛吧'); }
     player.angT = angOf(mx, my);
   }
@@ -1995,7 +1995,7 @@ function update(dt) {
   if (j) {
     j.t += dt;
     if (j.ph === 'crouch' && j.t >= JUMP_T.crouch) { j.ph = 'wiggle'; j.t = 0; }
-    else if (j.ph === 'wiggle' && j.t >= JUMP_T.wiggle) { j.ph = 'air'; j.t = 0; player.vz = Math.sqrt(2 * GRAV * (HOME.on ? 2.7 : APEX)); }   // 家裡跳得比較高（貓跳台）
+    else if (j.ph === 'wiggle' && j.t >= JUMP_T.wiggle) { j.ph = 'air'; j.t = 0; player.vz = Math.sqrt(2 * GRAV * (HOME.on ? 3.6 : APEX)); }   // 家裡跳得比較高（貓跳台）
     else if (j.ph === 'land' && j.t >= JUMP_T.land) player.jump = null;
   }
   const g = FAC.on ? player.h : groundAt(player.x, player.y, player.h);
