@@ -44,7 +44,8 @@
   #bJ { right: calc(26px + var(--b) * 1.3 + env(safe-area-inset-right)); bottom: calc(14px + var(--b) * 1.1); border-radius: 50%; background: rgba(40,110,60,.55); }
   #bQ { right: calc(16px + env(safe-area-inset-right)); top: 220px; font-size: calc(var(--b) * .42); }
   #bE { right: calc(22px + var(--b) + env(safe-area-inset-right)); top: 220px; font-size: calc(var(--b) * .42); }
-  #bZ { left: calc(10px + env(safe-area-inset-left)); top: 96px; width: auto; padding: 0 10px; height: calc(var(--b) * .62); font-size: calc(var(--b) * .26); }
+  #bZi, #bZo { top: 96px; width: calc(var(--b) * .8); height: calc(var(--b) * .7); font-size: calc(var(--b) * .3); }
+  #bZi { left: calc(10px + env(safe-area-inset-left)); } #bZo { left: calc(18px + var(--b) * .8 + env(safe-area-inset-left)); }
 </style>
 </head>
 <body>
@@ -58,7 +59,7 @@
 <div id="touch">
   <div id="dpad"><div class="tb" id="bU">▲</div><div class="tb" id="bL">◀</div><div class="tb" id="bR">▶</div><div class="tb" id="bD">▼</div></div>
   <div class="tb" id="bA">A</div><div class="tb" id="bJ">跳</div>
-  <div class="tb" id="bQ">⟳</div><div class="tb" id="bE">⟲</div><div class="tb" id="bZ">鏡頭遠近</div>
+  <div class="tb" id="bQ">⟳</div><div class="tb" id="bE">⟲</div><div class="tb" id="bZi">＋近</div><div class="tb" id="bZo">－遠</div>
 </div>
 <div id="title"><div class="card">
   <h1>小姆的威廉斯堡冒險</h1>
@@ -67,7 +68,7 @@
     方向鍵 / WASD：走路（一開始 ↑北 ↓南 ←西 →東，轉鏡頭後跟著轉）<br>
     空白鍵 / Enter：說話<br>
     X / J：跳（可以跳上垃圾箱、木箱、郵筒）<br>
-    Q / E：鏡頭轉 90 度　　Z：鏡頭遠近　　P：像素感 / 清晰
+    Q / E：鏡頭轉 90 度　　滑鼠滾輪、Z / C 或 + / −：拉近拉遠<br>P：清晰 / 像素感畫面
   </div><br>
   <button id="go">開始</button>
   <p><a href="index.html">回到原本的 2D 版</a></p>
@@ -188,7 +189,7 @@ scene.background = FOG;
 scene.fog = new THREE.Fog(FOG, 75, 170);
 const camera = new THREE.PerspectiveCamera(36, 1, 1, 400);
 const ANISO = renderer.capabilities.getMaxAnisotropy();
-let PIXEL = true;
+let PIXEL = false;
 function resize() {
   const W = innerWidth, H = innerHeight;
   const s = PIXEL ? Math.min(Math.min(devicePixelRatio || 1, 2), 470 / H) : Math.min(devicePixelRatio || 1, 2);
@@ -333,7 +334,7 @@ const groundTex = ground();
 }
 
 /* ---------- 建築：OpenStreetMap 的真實建築輪廓長成立體的樓，臨街那面貼上 2D 版畫好的店面 ---------- */
-const TQ = 2, TOP = 60;   // 店面圖的解析度倍數、上方留給高樓和樹的空間（像素）
+const TQ = 3, TOP = 60;   // 店面圖的解析度倍數、上方留給高樓和樹的空間（像素）
 const BLD_SCENES = SC.filter(s => s.wp.some(([, x, y]) => nearMain(x, y, 100)) && s.wp.every(([, x, y]) => x > GX0 + 5 && x < GX1 - 5 && y > GY0 + 5 && y < GY1 - 5));
 const ROOF_THINGS = [];
 const tmpC = new THREE.Color();
@@ -725,10 +726,15 @@ class Cat3D {
     this.root = grp(this.g, [0, 0, 0]); this.root.scale.setScalar(k);
     // 軀幹：繞著後腿的地方轉（坐下、跳的時候）
     const T = this.torso = grp(this.root, [-.28, .4, 0]);
-    part(T, SPH, p.body, [.3, .03, 0], [.42, .2 * Math.sqrt(f), .19 * f], { outline: 1.07, shadow: true });
+    const fl = p.fluffy ? 1.08 : 1;   // 長毛的貓身體蓬一點
+    part(T, SPH, p.body, [.3, .03, 0], [.42 * fl, .2 * Math.sqrt(f) * fl, .19 * f * fl], { outline: 1.07, shadow: true });
     part(T, SPH, p.body, [.6, .1, 0], [.16, .18, .15]);   // 胸口
-    if (p.fluffy) part(T, SPH, p.body, [.66, .06, 0], [.14, .17, .15]);
-    if (p.saddle) { part(T, SPH, p.saddle, [.22, .1, 0], [.33, .15 * Math.sqrt(f), .2 * f]); part(T, SPH, p.saddle, [-.02, .07, 0], [.15, .16, .19]); }
+    if (p.fluffy) { part(T, SPH, p.body, [.64, .02, 0], [.2, .23, .2]); part(T, SPH, p.body, [.0, -.04, 0], [.2, .18, .2]); }   // 胸前和屁股的蓬毛
+    if (p.saddle) {   // 背上一大片深棕色，從肩膀一路到尾巴，夾一點淺棕
+      part(T, SPH, p.saddle, [.18, .1, 0], [.42, .16, .22]);
+      part(T, SPH, p.saddle, [-.04, .08, 0], [.2, .18, .22]);
+      part(T, SPH, '#7a5c4a', [.12, .2, .04], [.22, .07, .12]);
+    }
     if (p.spots) p.spots.forEach(([sx, sy, r, c], i) => part(T, SPH, c, [.3 + sx / 11 * .36, .08 + .1 * Math.sqrt(f), (i % 2 ? .06 : -.06) * f], [r * .03, r * .02, r * .03 * f]));
     if (p.stripes) for (const x of [-.1, .1, .3]) part(T, BOX, p.stripes, [.3 + x, .03 + .195 * Math.sqrt(f), 0], [.05, .03, .26 * f]);
     // 腳：前腳在肩膀、後腳在屁股
@@ -742,8 +748,8 @@ class Cat3D {
     // 尾巴：一節一節，可以擺動
     this.tail = [];
     let parent = grp(T, [-.1, .1, 0]); parent.rotation.z = 2.1;
-    const tr = p.fluffy ? .085 : .052;
-    for (let i = 0; i < 6; i++) {
+    const tr = p.fluffy ? .12 : .052;
+    for (let i = 0; i < (p.fluffy ? 8 : 6); i++) {
       part(parent, SPH_LO, p.tail, [.06, 0, 0], [.11, tr * (1 - i * .06), tr * (1 - i * .06)]);
       this.tail.push(parent);
       parent = grp(parent, [.12, 0, 0]);
@@ -752,13 +758,17 @@ class Cat3D {
     const H = this.head = grp(T, [.76, .3, 0]); H.scale.setScalar(1.3);
     part(H, SPH, p.body, [0, 0, 0], [.19, .17, .2], { outline: 1.07, shadow: true });
     if (p.headSpot) part(H, SPH, p.headSpot, [-.01, .07, -.07], [.14, .12, .12]);
-    if (p.mask) { for (const z of [.075, -.075]) part(H, SPH, p.mask, [.06, .03, z], [.13, .11, .1]); }
+    if (p.blaze) {   // 臉的上半部和後腦勺深棕色，中間留一道白色倒 V，臉頰白色蓬毛
+      part(H, SPH, p.mask, [-.05, .05, 0], [.16, .15, .19]);
+      for (const z of [.1, -.1]) part(H, SPH, p.mask, [.05, .05, z], [.15, .13, .095]);
+      for (const z of [.11, -.11]) part(H, SPH_LO, '#ffffff', [.08, -.08, z], [.1, .08, .08]);
+    } else if (p.mask) { for (const z of [.075, -.075]) part(H, SPH, p.mask, [.06, .03, z], [.13, .11, .1]); }
     part(H, SPH, p.blaze || p.mask ? '#ffffff' : p.body, [.14, -.06, 0], [.08, .065, .1]);   // 嘴邊
     part(H, SPH_LO, '#e88a9a', [.215, -.035, 0], [.025, .02, .028]);                     // 鼻子
     this.eyes = [];
     for (const z of [.085, -.085]) {
-      const E = grp(H, [.15, .035, z]);
-      part(E, SPH_LO, p.eye, [0, 0, 0], [.035, .045, .045]);
+      const E = grp(H, [p.blaze ? .19 : .15, p.blaze ? .05 : .035, z]); if (p.blaze) E.scale.setScalar(.85);
+      part(E, SPH_LO, p.eye, [0, 0, 0], p.blaze ? [.03, .04, .055] : [.035, .045, .045]);
       part(E, SPH_LO, '#141414', [.022, 0, 0], [.018, .034, .022]);
       part(E, SPH_LO, '#ffffff', [.03, .015, z > 0 ? -.01 : .01], [.008, .01, .01]);
       this.eyes.push(E);
@@ -960,10 +970,10 @@ const CARS = [];
 /* =========================================================
    鏡頭、操作
    ========================================================= */
-const DISTS = [20, 30, 46];
+const ZMIN = 10, ZMAX = 95;   // 鏡頭最近、最遠（公尺）
 // base：使用者選的方向（北、西、南、東，Q/E 轉）；off：自動往旁邊偏一點，讓小貓旁邊那排店面的正面對著鏡頭
 const OFF = 32 * Math.PI / 180;
-const cam = { base: 0, off: -OFF, yaw: -OFF, di: 1, dist: DISTS[1], tx: player.x, ty: player.y, th: 0 };
+const cam = { base: 0, off: -OFF, yaw: -OFF, dist: 42, distT: 42, tx: player.x, ty: player.y, th: 0 };
 const keys = {};
 let started = false, dlg = null, toastT = 0;
 addEventListener('keydown', e => {
@@ -974,7 +984,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyX' || e.code === 'KeyJ') { if (!dlg) startJump(); }
   if (e.code === 'KeyQ') rotate(1);
   if (e.code === 'KeyE') rotate(-1);
-  if (e.code === 'KeyZ') zoom();
+  if (e.code === 'KeyZ' || e.code === 'Equal' || e.code === 'NumpadAdd') zoomBy(1 / 1.3);
+  if (e.code === 'KeyC' || e.code === 'Minus' || e.code === 'NumpadSubtract') zoomBy(1.3);
   if (e.code === 'KeyP') { PIXEL = !PIXEL; resize(); toast(PIXEL ? '像素感畫面' : '清晰畫面'); }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
@@ -982,11 +993,20 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 const DIR_NAME = ['北', '西', '南', '東'];
 const yawIdx = () => ((Math.round(cam.base / (Math.PI / 2)) % 4) + 4) % 4;
 function rotate(s) { cam.base += s * Math.PI / 2; toast(`鏡頭朝${DIR_NAME[yawIdx()]}`); }
-function zoom() { cam.di = (cam.di + 1) % DISTS.length; toast(['鏡頭：近', '鏡頭：普通', '鏡頭：遠'][cam.di]); }
+function zoomBy(k) { cam.distT = Math.max(ZMIN, Math.min(ZMAX, cam.distT * k)); }
+addEventListener('wheel', e => { if (started) { e.preventDefault(); zoomBy(Math.pow(1.0015, e.deltaY)); } }, { passive: false });
+{   // 手機：兩指捏合縮放
+  const pts = new Map(); let d0 = 0, z0 = 0;
+  const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { d0 = gap(); z0 = cam.distT; } });
+  cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2 && d0 > 0) cam.distT = Math.max(ZMIN, Math.min(ZMAX, z0 * d0 / gap())); });
+  const up = e => { pts.delete(e.pointerId); d0 = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+}
 // 觸控按鈕
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (TOUCH) {
-  document.getElementById('keys').innerHTML = '左下的方向鍵：走路（一開始 ▲北 ▼南 ◀西 ▶東）<br>A：說話　　跳：跳上垃圾箱、木箱<br>⟳ ⟲：鏡頭轉 90 度　　鏡頭遠近：拉近拉遠';
+  document.getElementById('keys').innerHTML = '左下的方向鍵：走路（一開始 ▲北 ▼南 ◀西 ▶東）<br>A：說話　　跳：跳上垃圾箱、木箱<br>⟳ ⟲：鏡頭轉 90 度　　＋近 －遠 或兩指捏合：拉近拉遠';
   const hold = (id, code) => {
     const el = document.getElementById(id);
     const on = e => { e.preventDefault(); keys[code] = true; el.classList.add('down'); };
@@ -995,7 +1015,7 @@ if (TOUCH) {
   };
   hold('bU', 'ArrowUp'); hold('bD', 'ArrowDown'); hold('bL', 'ArrowLeft'); hold('bR', 'ArrowRight');
   const tap = (id, fn) => document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); if (started) fn(); });
-  tap('bA', action); tap('bJ', () => { if (!dlg) startJump(); }); tap('bQ', () => rotate(1)); tap('bE', () => rotate(-1)); tap('bZ', zoom);
+  tap('bA', action); tap('bJ', () => { if (!dlg) startJump(); }); tap('bQ', () => rotate(1)); tap('bE', () => rotate(-1)); tap('bZi', () => zoomBy(1 / 1.3)); tap('bZo', () => zoomBy(1.3));
 }
 document.getElementById('dlg').addEventListener('pointerdown', e => { e.preventDefault(); action(); });
 document.getElementById('go').addEventListener('click', () => {
@@ -1116,7 +1136,7 @@ function update(dt) {
   }
   const yawT = cam.base + cam.off;
   cam.yaw += (yawT - cam.yaw) * Math.min(1, dt * 2.5);
-  cam.dist += (DISTS[cam.di] - cam.dist) * Math.min(1, dt * 5);
+  cam.dist += (cam.distT - cam.dist) * Math.min(1, dt * 6);
   cam.tx += (player.x - cam.tx) * Math.min(1, dt * 6); cam.ty += (player.y - cam.ty) * Math.min(1, dt * 6); cam.th += (player.h * .6 - cam.th) * Math.min(1, dt * 4);
   if (dlg) dlg.chars = Math.min(dlg.lines[dlg.i][1].length, dlg.chars + dt * 40);
   if (toastT > 0 && (toastT -= dt) <= 0) document.getElementById('toast').style.display = 'none';
@@ -1128,11 +1148,15 @@ function update(dt) {
 const promptEl = document.getElementById('prompt'), infoEl = document.getElementById('info');
 const V3 = new THREE.Vector3();
 function toScreen(x, h, y) { V3.set(x, h, y).project(camera); return [(V3.x + 1) / 2 * innerWidth, (1 - V3.y) / 2 * innerHeight, V3.z < 1]; }
-const visible = (x, y, r = 60) => Math.hypot(x - cam.tx, y - cam.ty) < r;
+const visible = (x, y) => Math.hypot(x - cam.tx, y - cam.ty) < 35 + cam.dist * 1.5;
 let frame = 0;
 function render() {
   frame++;
   const cp = Math.cos(PITCH) * cam.dist, sp = Math.sin(PITCH) * cam.dist;
+  // 拉遠時霧和陰影的範圍跟著變大
+  scene.fog.near = cam.dist + 35; scene.fog.far = cam.dist * 1.6 + 130;
+  const se = Math.round(Math.max(50, cam.dist * 1.5) / 5) * 5, sc = sun.shadow.camera;
+  if (sc.right !== se) { sc.left = sc.bottom = -se; sc.right = sc.top = se; sc.updateProjectionMatrix(); }
   camera.position.set(cam.tx + Math.sin(cam.yaw) * cp, cam.th + sp, cam.ty + Math.cos(cam.yaw) * cp);
   camera.lookAt(cam.tx, cam.th + 1.2, cam.ty);
   sun.position.set(cam.tx + SUN_OFF.x, SUN_OFF.y, cam.ty + SUN_OFF.z); sun.target.position.set(cam.tx, 0, cam.ty); sun.target.updateMatrixWorld();
@@ -1228,7 +1252,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { DISTS, THREE, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { THREE, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
