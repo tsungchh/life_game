@@ -379,29 +379,50 @@ function drawCarSide(c, x, y, color) {
   c.fillStyle = '#9cc3dd'; c.fillRect(x + 9, y - 5, 5, 5); c.fillRect(x + 15, y - 5, 5, 5);
   c.fillStyle = '#1e1e1e'; c.beginPath(); c.arc(x + 7, y + 9, 3, 0, 7); c.arc(x + 23, y + 9, 3, 0, 7); c.fill();
 }
+const RECEDE = 46, FAR = .3;   // 交叉街道往遠方延伸的高度、遠端縮小的比例
 function drawCorner(c, sc, end) {
   const half = end === 'left' ? sc.leftW : sc.rightW, cross = end === 'left' ? sc.left : sc.right;
   const sw = SC_W(sc), roadPx = half * PX, cut = (half + SIDEWALK) * PX;
-  const xa = end === 'left' ? 0 : sw - roadPx, xb = end === 'left' ? roadPx : sw;
-  // 交叉的街道往遠方延伸
-  c.fillStyle = '#6a6a70'; c.beginPath();
-  if (end === 'left') { c.moveTo(xa, BASE); c.lineTo(xb, BASE); c.lineTo(xb * .55, BASE - 34); c.lineTo(xa, BASE - 34); }
-  else { c.moveTo(xa, BASE); c.lineTo(xb, BASE); c.lineTo(xb, BASE - 34); c.lineTo(xa + roadPx * .45, BASE - 34); }
-  c.fill();
-  c.fillStyle = '#5b5b60'; c.fillRect(xa, BASE, roadPx, CURB - BASE + 4);
+  const X = x => end === 'left' ? x : sw - x;   // 左邊的路口從 0 往右量，右邊的路口從 sw 往左量
+  const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(X(x), y) : c.moveTo(X(x), y)); c.closePath(); c.fill(); };
+  const yF = BASE - RECEDE;
+  // 轉角建築的側牆（往遠方縮小）
+  const wallH = 74;
+  poly([[cut, BASE], [cut, BASE - wallH], [cut * FAR, yF - wallH * FAR], [cut * FAR, yF]], '#8a5444');
+  for (let k = 1; k < 4; k++) {   // 側牆上一排排的窗
+    const q = k / 4, y0 = BASE - wallH * q, y1 = yF - wallH * FAR * q;
+    c.strokeStyle = 'rgba(40,20,14,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(X(cut), y0); c.lineTo(X(cut * FAR), y1); c.stroke();
+  }
+  for (let k = 0; k < 6; k++) {
+    const q = k / 6, x = cut + (cut * FAR - cut) * q, sc2 = 1 - (1 - FAR) * q, yb = BASE + (yF - BASE) * q;
+    for (const fl of [.3, .6]) { c.fillStyle = 'rgba(247,213,140,.55)'; c.fillRect(X(x) - (end === 'left' ? 0 : 3 * sc2), yb - wallH * sc2 * (fl + .22), Math.max(1, 3 * sc2), Math.max(2, 7 * sc2)); }
+  }
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(Math.min(X(cut), X(cut) - 1), BASE - wallH, 1, wallH);
+  // 人行道和馬路往遠方延伸
+  poly([[roadPx, BASE], [cut, BASE], [cut * FAR, yF], [roadPx * FAR, yF]], '#cfc8b8');
+  const g = c.createLinearGradient(0, yF, 0, BASE); g.addColorStop(0, '#7a7a80'); g.addColorStop(1, '#5e5e64');
+  poly([[0, BASE], [roadPx, BASE], [roadPx * FAR, yF], [0, yF]], g);
+  poly([[roadPx, BASE], [roadPx + 2, BASE], [roadPx * FAR + 1, yF], [roadPx * FAR, yF]], '#b8b0a0');   // 路緣
+  for (let k = 0; k < 5; k++) {   // 中線
+    const q0 = k / 5 + .03, q1 = q0 + .1, y0 = BASE + (yF - BASE) * q0, y1 = BASE + (yF - BASE) * q1;
+    c.fillStyle = '#e8c860'; c.fillRect(Math.min(X(0), X(1.5)), y1, 1.5, y0 - y1);
+  }
+  // 遠方淡淡的霧
+  const hz = c.createLinearGradient(0, yF - 4, 0, yF + 18); hz.addColorStop(0, 'rgba(240,215,175,.9)'); hz.addColorStop(1, 'rgba(240,215,175,0)');
+  c.fillStyle = hz; c.fillRect(Math.min(X(0), X(cut)), yF - 4, cut, 22);
+  // 腳下的路口：斑馬線
+  c.fillStyle = '#5b5b60'; c.fillRect(Math.min(X(0), X(roadPx)), BASE, roadPx, CURB - BASE + 4);
   c.fillStyle = 'rgba(255,255,255,.85)';
-  for (let x = xa + 2; x < xb - 2; x += 5) c.fillRect(x, BASE + 6, 3, CURB - BASE - 10);     // 斑馬線
-  const zx = end === 'left' ? xb : xa - (cut - roadPx);
-  for (let y = ROAD + 4; y < BH - 4; y += 6) c.fillRect(zx + 2, y, cut - roadPx - 4, 3);
+  for (let x = 2; x < roadPx - 2; x += 5) c.fillRect(Math.min(X(x), X(x + 3)), BASE + 6, 3, CURB - BASE - 10);
+  for (let y = ROAD + 4; y < BH - 4; y += 6) c.fillRect(Math.min(X(roadPx), X(cut)) + 2, y, cut - roadPx - 4, 3);
   // 路牌
-  const px = end === 'left' ? cut - 4 : sw - cut + 4;
+  const px = X(cut - 4);
   c.fillStyle = '#6b6f73'; c.fillRect(px - 1, 96, 2, CURB - 96);
   c.font = 'bold 6px Arial, sans-serif'; c.textBaseline = 'middle';
-  const signs = [sc.street, cross[0]];
-  signs.forEach((s, i) => {
-    const tw = c.measureText(s).width + 6, sx = end === 'left' ? px - tw + 8 : px - 8;
+  [sc.street, cross[0]].forEach((t2, i) => {
+    const tw = c.measureText(t2).width + 6, sx = end === 'left' ? px - tw + 8 : px - 8;
     c.fillStyle = '#1f6f3e'; c.fillRect(sx, 90 + i * 9, tw, 8);
-    c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(s, sx + 3, 94 + i * 9);
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(t2, sx + 3, 94 + i * 9);
   });
 }
 const SC_W = sc => Math.round(sc.len * PX);
@@ -1487,12 +1508,22 @@ function update(dt) {
   const dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
   const dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
   const chg = charging(), air = player.jump && player.jump.ph === 'air';
+  // 在路口可以往上走進交叉的街道（往遠方延伸的那條馬路）
+  const cEnd = s.interior ? null : inCorner('left') ? 'left' : inCorner('right') ? 'right' : null;
+  const upNav = cEnd && s.nav['up' + (cEnd === 'left' ? 'Left' : 'Right')];
+  if (!dy) player.turnLock = false;
+  const yMin = upNav && !player.turnLock && player.z <= 0 && !player.jump ? BASE - 30 : Y_MIN;
   player.moving = !chg && !!(dx || dy); player.sneak = sneak;
   player.idle = player.moving ? 0 : (player.idle || 0) + dt;
   const sp = sneak ? SNEAK_SPEED : SPEED;
   const mv = chg ? 0 : air ? 1.15 : 1;
   player.x += dx * sp * (s.interior ? .6 : 1) * dt * mv;
-  player.y = Math.max(Y_MIN, Math.min(Y_MAX, player.y + dy * YSPEED * (sneak ? .45 : 1) * dt * (chg ? 0 : air ? .6 : 1)));
+  player.y = Math.max(yMin, Math.min(Y_MAX, player.y + dy * YSPEED * (sneak ? .45 : 1) * dt * (chg ? 0 : air ? .6 : 1)));
+  if (player.y < Y_MIN && cEnd) {   // 走在往遠方的馬路上：慢慢靠到馬路中間
+    const half = cEnd === 'left' ? s.leftW : s.rightW, q = (Y_MIN - player.y) / (Y_MIN - BASE + 30);
+    const mid = half * .5 * (1 - (1 - FAR) * q), tx = cEnd === 'left' ? mid : s.len - mid;
+    player.x += (tx - player.x) * Math.min(1, dt * 5);
+  } else if (player.y < Y_MIN) player.y = Y_MIN;
   if (s.interior) player.x = Math.max(s.walk[0], Math.min(s.walk[1], player.x));
   if (dx && !chg) player.dir = Math.sign(dx);
   jumpStep(dt, s);
@@ -1506,14 +1537,12 @@ function update(dt) {
     // 路口轉彎 / 過馬路
     const end = inCorner('left') ? 'left' : inCorner('right') ? 'right' : null;
     const E = end ? end[0].toUpperCase() + end.slice(1) : '';
-    const turned = () => { const c = cur(), right = player.x < c.len / 2; flash(`轉進 ${c.street}：往 ${right ? '→' : '←'} 走是往${COMPASS[right ? RIGHT_OF[c.face] : LEFT_OF[c.face]]}`); };
-    if (dy < 0 && end && s.nav['up' + E]) {
+    const turned = () => { player.turnLock = true; const c = cur(), right = player.x < c.len / 2; flash(`轉進 ${c.street}：往 ${right ? '→' : '←'} 走是往${COMPASS[right ? RIGHT_OF[c.face] : LEFT_OF[c.face]]}`); };
+    if (end && s.nav['up' + E] && player.y <= BASE - 24) { enter(s.nav['up' + E], 200); downHold = 0; turned(); }
+    else if (dy < 0 && end && player.y <= Y_MIN && !s.nav['up' + E]) { if (!toast) flash('這個方向沒有路'); }
+    else if (dy > 0 && end && s.nav['down' + E] && player.y >= Y_MAX && !player.turnLock) {
       downHold += dt;
-      if (downHold > .22) { enter(s.nav['up' + E], 200); downHold = 0; turned(); }
-    } else if (dy < 0 && end && player.y <= Y_MIN) { if (!toast) flash('這個方向沒有路'); }
-    else if (dy > 0 && end && s.nav['down' + E]) {
-      downHold += dt;
-      if (downHold > .22) { enter(s.nav['down' + E], 170); downHold = 0; turned(); }
+      if (downHold > .12) { enter(s.nav['down' + E], 170); downHold = 0; turned(); }
     } else if (dy > 0 && player.y >= Y_MAX) {
       downHold += dt;
       if (!end && s.nav.cross && downHold > .35) {
@@ -1856,6 +1885,30 @@ function blip(who) { if (!sfxOK() || who === '旁白') return; tone(VOICE[who] |
    ========================================================= */
 let camX = 0;
 const entScreen = [];   // 這一幀畫在畫面上的角色（給對話泡泡定位）
+const camM = () => Math.min(260, Math.round(BW / 2));   // 鏡頭最多超出街區幾個像素（夠把路口放在畫面中間）
+// 路口對面：把下一段街區的開頭接著畫出來（走過斑馬線就是那裡）
+function drawNeighbors(s, cx0, sw) {
+  const M = camM();
+  for (const side of ['left', 'right']) {
+    if (side === 'left' ? camX >= 0 : camX + BW <= sw) continue;
+    const nv = s.nav[side], ok = nv && nv.at === (side === 'left' ? 'right' : 'left');
+    const dx = side === 'left' ? cx0 - M : cx0 + sw;
+    if (ok) {
+      const nb = SC[nv.to], nsw = SC_W(nb);
+      const mw = Math.min(M, nsw);
+      bctx.drawImage(sceneCanvas(nb), (side === 'left' ? nsw - mw : 0) * Q, 0, mw * Q, BH * Q, side === 'left' ? cx0 - mw : dx, 0, mw, BH);
+      bctx.save(); bctx.translate(side === 'left' ? cx0 - nsw : cx0 + sw, 0);
+      for (const tr of decor(nb).trees) if (side === 'left' ? tr.x * PX > nsw - M - 20 : tr.x * PX < M + 20) drawTree(tr);
+      bctx.restore();
+    } else {   // 地圖邊界：人行道接著一道圍籬
+      bctx.fillStyle = '#d9d2c4'; bctx.fillRect(dx, BASE, M, CURB - BASE); bctx.fillStyle = '#b8b0a0'; bctx.fillRect(dx, CURB, M, 4);
+      bctx.fillStyle = '#5b5b60'; bctx.fillRect(dx, ROAD, M, BH - ROAD);
+      bctx.strokeStyle = 'rgba(80,80,80,.7)'; bctx.lineWidth = 1;
+      for (let x = 0; x < M; x += 5) { bctx.beginPath(); bctx.moveTo(dx + x, BASE - 26); bctx.lineTo(dx + x + 5, BASE); bctx.moveTo(dx + x + 5, BASE - 26); bctx.lineTo(dx + x, BASE); bctx.stroke(); }
+      bctx.fillStyle = '#555'; bctx.fillRect(dx, BASE - 27, M, 2);
+    }
+  }
+}
 function render() {
   ctx.fillStyle = '#1d1a18'; ctx.fillRect(0, 0, W, H);
   const title = mode === 'title';
@@ -1866,7 +1919,8 @@ function render() {
   if (title) camX = sw <= BW ? (sw - BW) / 2 : (Math.sin(t * .06) * .5 + .5) * (sw - BW);
   else {
     const camT = dlg && dlg.src === INTRO && dlg.i < 5 ? fx(8) : player.x * PX;   // 開場鏡頭對著客廳
-    camX = sw <= BW ? (sw - BW) / 2 : Math.max(0, Math.min(sw - BW, camT - BW / 2));
+    const M = s.interior ? 0 : camM();   // 街上：鏡頭可以多看到路口對面
+    camX = sw + 2 * M <= BW ? (sw - BW) / 2 : Math.max(-M, Math.min(sw - BW + M, camT - BW / 2));
   }
   G = bctx;
   bctx.setTransform(Q, 0, 0, Q, 0, 0);
@@ -1876,6 +1930,7 @@ function render() {
   if (!s.interior) drawSkyline(bctx, s, camX);
   const cx0 = Math.round(-camX * Q) / Q;
   bctx.drawImage(sceneCanvas(s), cx0, 0, sw, BH);
+  if (!s.interior && !title) drawNeighbors(s, cx0, sw);
 
   bctx.save(); bctx.translate(cx0, 0);
   // 地上的落葉（在角色後面）
@@ -2014,22 +2069,21 @@ function chip(text, x, y, bg = 'rgba(58,34,20,.85)', fg = '#fff', align = 'cente
   ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(lx, y - 13, w, 26, 6); ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 8, y + 1);
 }
-// 路口的方向盤：畫面上的 ↑↓←→ 各是哪個方位、通到哪條街
+// 路口的路牌：標在每一條路上（往遠方的街、往下過馬路、走過斑馬線的下一段）
 function crossroad(s, end, cross, dir) {
   const E = end === 'left' ? 'Left' : 'Right', face = s.face, at = inCorner(end);
-  const cx = W / 2, cy = Math.max(190, H * .36), ORANGE = '#ff5a36', BROWN = 'rgba(58,34,20,.88)', GREY = 'rgba(70,64,60,.55)';
-  ctx.fillStyle = 'rgba(30,20,14,.45)'; ctx.beginPath(); ctx.roundRect(cx - 250, cy - 78, 500, 156, 18); ctx.fill();
-  const up = s.nav['up' + E], down = s.nav['down' + E], go = s.nav[end];
-  const fw = end === 'left' ? '←' : '→', bw = end === 'left' ? '→' : '←', bdir = end === 'left' ? RIGHT_OF[face] : LEFT_OF[face];
-  chip(up ? `↑ 往${COMPASS[face]}：轉進 ${SC[up.to].street}` : `↑ ${COMPASS[face]}：沒有路`, cx, cy - 48, up ? (at ? ORANGE : BROWN) : GREY);
-  chip(down ? `↓ 往${COMPASS[BACK_OF[face]]}：過馬路轉進 ${SC[down.to].street}` : `↓ ${COMPASS[BACK_OF[face]]}：沒有路`, cx, cy + 48, down ? (at ? ORANGE : BROWN) : GREY);
-  const side = (arrow, text, col, isLeft) => chip(`${arrow} ${text}`, isLeft ? cx - 34 : cx + 34, cy, col, '#fff', isLeft ? 'right' : 'left');
-  side(fw, go ? `往${COMPASS[dir]}：${s.street}` : `${COMPASS[dir]}：地圖邊界`, go ? BROWN : GREY, end === 'left');
-  side(bw, `往${COMPASS[bdir]}：回頭`, BROWN, end !== 'left');
-  ctx.fillStyle = 'rgba(31,111,62,.95)'; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('路口', cx, cy + 1);
-  ctx.font = 'bold 13px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fff3d6';
-  ctx.fillText(at ? (TOUCH ? '按住 ▲ 或 ▼ 轉彎' : '按住 ↑ 或 ↓ 轉彎') + `（${cross}）` : `再往${fw}走到斑馬線旁，就可以按 ↑ ↓ 轉彎`, cx, cy - 66);
+  const half = end === 'left' ? s.leftW : s.rightW, roadC = end === 'left' ? half * .5 : s.len - half * .5;
+  const SX = m => Math.max(110, Math.min(W - 110, (m * PX - camX) * Z)), SY = y => (y - CAMY) * Z;
+  const ORANGE = 'rgba(255,90,54,.95)', BROWN = 'rgba(58,34,20,.88)', GREY = 'rgba(70,64,60,.6)';
+  const up = s.nav['up' + E], down = s.nav['down' + E], go = s.nav[end], fw = end === 'left' ? '←' : '→';
+  chip(up ? `↑ 往${COMPASS[face]}：${SC[up.to].street}` : `↑ ${COMPASS[face]}：沒有路`, SX(roadC), SY(BASE - RECEDE - 8), up ? (at ? ORANGE : BROWN) : GREY);
+  chip(down ? `↓ 往${COMPASS[BACK_OF[face]]}：${SC[down.to].street}` : `↓ ${COMPASS[BACK_OF[face]]}：沒有路`, SX(roadC), SY(Y_MAX - 12), down ? (at ? ORANGE : BROWN) : GREY);
+  chip(go ? `${fw} 往${COMPASS[dir]}：${s.street}` : `${fw} 地圖邊界`, SX(end === 'left' ? -half - 6 : s.len + half + 6), SY(BASE - 18), go ? BROWN : GREY);
+  ctx.font = 'bold 14px "Microsoft JhengHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tip = at ? `路口：${cross} — 往 ↑ 走進遠方的街、往 ↓ 走到最下面過馬路、往 ${fw} 走過斑馬線` : `前面是路口（${cross}）`;
+  const tw = ctx.measureText(tip).width + 24, ty = H * .29;
+  ctx.fillStyle = 'rgba(31,111,62,.9)'; ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, ty - 15, tw, 30, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(tip, W / 2, ty + 1);
 }
 function renderHints(s) {
   if (dlg) return;
