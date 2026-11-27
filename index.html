@@ -1663,7 +1663,8 @@ const FTREE = { x: 21, z: 6.5 };
 const flOf = h => h < 3 ? 0 : h < 7.5 ? 1 : 2;
 function facStand(x, z, h) {
   if (x < .7 || x > FW - .7 || z < .7 || z > FD - .6) return null;
-  for (const R of [STAIR_R, STAIR_L]) if (x >= R.x0 && x <= R.x1 && z >= R.z0 && z <= R.z1) { const rh = rampH(R, x); if (Math.abs(rh - h) < 1) return rh; }
+  // 樓梯：兩端多留一點，跟地板的洞口重疊，走得上去也走得下來
+  for (const R of [STAIR_R, STAIR_L]) if (x >= R.x0 - .4 && x <= R.x1 + .4 && z >= R.z0 && z <= R.z1) { const rh = rampH(R, Math.max(R.x0, Math.min(R.x1, x))); if (Math.abs(rh - h) < 1) return rh; }
   const fl = FLV.findIndex(f => Math.abs(f - h) < .6); if (fl < 0) return null;
   const inR = (o, m = .25) => x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m;
   if (OPEN[fl].some(o => inR(o))) return null;
