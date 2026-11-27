@@ -866,17 +866,36 @@ class Cat3D {
     this.ang = 0; this.t = Math.random() * 9;
   }
   // 姿勢：moving 走路、sit 坐著、jump 跳（跟玩家的 jump 狀態一樣）
-  pose(dt, { moving = false, sit = false, jump = null, vz = 0, speed = 1, sneak = false, hiss = false, scratch = false } = {}) {
+  pose(dt, { moving = false, sit = false, jump = null, vz = 0, speed = 1, sneak = false, hiss = false, scratch = false, idle, idleCyc } = {}) {
     this.t += dt * (moving ? speed : 1);
     const t = this.t, T = this.torso, k = this.k * (HOME.on ? .75 : 1);   // 家裡的貓小一點（跟家具的比例）
     let sx = 1, sy = 1, rz = 0, ty = .4, wig = 0;
     const sw = moving ? Math.sin(t * 13) * .6 : 0;
     this.legs.forEach((L, i) => { L.rotation.z = (i === 0 || i === 3 ? sw : -sw); L.scale.y = 1; });
+    // 待機：不動一陣子會伸懶腰，再久一點會翻肚（idleCyc：{ s0 伸懶腰的時間, b0 翻肚的時間, cyc 循環, blen 翻肚多久 }）
+    let stretch = 0, belly = false;
+    if (idle !== undefined && idleCyc && !moving && !jump) {
+      const c = idleCyc.cyc ? idle % idleCyc.cyc : idle;
+      if (c > idleCyc.s0 && c < idleCyc.s0 + 2.6) stretch = Math.sin((c - idleCyc.s0) / 2.6 * Math.PI);
+      if (c > idleCyc.b0 && (!idleCyc.cyc || c < idleCyc.b0 + idleCyc.blen)) belly = true;
+      if (stretch > .05 || belly) sit = false;
+    }
     if (sit && !moving && !jump) {
       rz = .62; ty = .26;
       this.legs[0].rotation.z = this.legs[1].rotation.z = -.62; this.legs[0].scale.y = this.legs[1].scale.y = 1.25;
       this.legs[2].rotation.z = this.legs[3].rotation.z = 1.3;
     }
+    if (stretch > .05) {   // 伸懶腰：前腳往前伸、胸口壓低、屁股翹高
+      rz = -.34 * stretch; ty = .4 - .06 * stretch; sx = 1 + .14 * stretch; sy = 1 - .06 * stretch;
+      this.legs[0].rotation.z = this.legs[1].rotation.z = 1.25 * stretch; this.legs[0].scale.y = this.legs[1].scale.y = 1 + .15 * stretch;
+      this.legs[2].rotation.z = this.legs[3].rotation.z = -.12 * stretch;
+    }
+    if (belly) {   // 翻肚：四隻腳在空中輕輕划
+      this.legs[0].rotation.z = .9 + Math.sin(t * 2.6) * .3; this.legs[1].rotation.z = .7 + Math.sin(t * 2.6 + 1) * .3;
+      this.legs[2].rotation.z = -.5 + Math.sin(t * 2.2 + 2) * .25; this.legs[3].rotation.z = -.7 + Math.sin(t * 2.2 + 3) * .25;
+    }
+    this.roll = (this.roll || 0) + ((belly ? 2.75 : 0) - (this.roll || 0)) * Math.min(1, dt * 5);
+    this.root.rotation.x = this.roll; this.root.position.y = Math.sin(Math.min(this.roll, 1.57)) * .3 * k + (this.roll > 1.57 ? (this.roll - 1.57) / 1.18 * .32 * k : 0);
     if (scratch && !moving) {   // 站起來抓樹
       rz = 1.1; ty = .3; this.legs[0].rotation.z = Math.sin(t * 16) * .5 - .2; this.legs[1].rotation.z = -Math.sin(t * 16) * .5 - .2;
     }
@@ -894,9 +913,10 @@ class Cat3D {
     T.position.y = this.ty + (moving ? Math.abs(Math.sin(t * 13)) * .025 : 0);
     this.root.scale.set(k * sx, k * sy, k * sx);
     // 尾巴擺動、呼吸、眨眼、偶爾轉頭
-    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : 2.2) - i * .6) * (.12 + i * .03); if (i) s.rotation.z = hiss ? -.02 : sneak ? -.3 : -.18 - (sit ? .08 : 0); });
+    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : belly ? 3.5 : 2.2) - i * .6) * (.12 + i * .03) * (belly ? 1.8 : 1); if (i) s.rotation.z = hiss || stretch > .3 ? -.02 : sneak ? -.3 : -.18 - (sit ? .08 : 0); });
     const blink = (t % 3.9) < .13 ? .1 : 1; this.eyes.forEach(E => { E.scale.y = blink; });
-    this.head.rotation.y = moving ? 0 : Math.sin(t * .5) * .25;
+    this.head.rotation.y = moving ? 0 : belly ? .5 + Math.sin(t * .8) * .2 : Math.sin(t * .5) * .25;
+    this.head.rotation.z = stretch * .35;
   }
   place(x, y, h, g = 0) {
     this.g.position.set(x, h, y); this.g.rotation.y = this.ang;
@@ -982,6 +1002,8 @@ class Pigeon3D {
 const player = { x: 0, y: 0, h: 0, g: 0, vz: 0, ang: 0, angT: 0, moving: false, idle: 0, jump: null, pal: 'mu', name: '小姆', t: 0 };
 { const p = walkPt(L.home.s, L.home.x, 2.2); player.x = p[0]; player.y = p[1]; player.ang = player.angT = angOf(-L.home.s.f[0], -L.home.s.f[1]); }
 let pCat = new Cat3D('mu');
+const PLAYER_IDLE = { s0: 4.5, b0: 9.5 };              // 不動 4.5 秒伸懶腰，9.5 秒翻肚
+const NPC_IDLE = { s0: 8, b0: 17, cyc: 32, blen: 9 };  // 路邊的貓：輪流伸懶腰、翻肚
 function setPlayerPal(pal) { pCat.hide(); pCat = new Cat3D(pal); player.pal = pal; }
 const JUMP_T = { crouch: .14, wiggle: .32, land: .13 }, GRAV = 22, APEX = 1.9, SPEED = 6.2;
 function startJump() { if (FAC.on) return; if (player.jump || player.h > player.g + .01) return; player.jump = { ph: 'crouch', t: 0 }; }
@@ -1837,7 +1859,7 @@ function facRender() {
     }
   }
   const mu = FA.mu;
-  pCat.ang = mu.ang; pCat.pose(DT, { moving: mu.moving || player.moving, sit: !mu.moving && !player.moving && player.idle > 1.2, sneak: mu.pose === 'sneak' || (FAC.control && sneaking()), scratch: mu.pose === 'scratch' });
+  pCat.ang = mu.ang; pCat.pose(DT, { moving: mu.moving || player.moving, idle: FAC.control ? player.idle : undefined, idleCyc: PLAYER_IDLE, sit: !mu.moving && !player.moving && player.idle > 1.2, sneak: mu.pose === 'sneak' || (FAC.control && sneaking()), scratch: mu.pose === 'scratch' });
   pCat.place(player.x, player.y, player.h, player.h);
   if (!mu.vis || flOf(mu.h + .8) !== FAC.view) pCat.hide();
 }
@@ -2115,13 +2137,13 @@ function render() {
 
   const far = FAC.on ? 140 : 400; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   if (FAC.on) facRender();
-  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2, jump: player.jump, vz: player.vz, speed: 1, sneak: sneaking() }); pCat.place(player.x, player.y, player.h, player.g); }
+  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2, jump: player.jump, vz: player.vz, speed: 1, sneak: sneaking(), idle: player.idle, idleCyc: PLAYER_IDLE }); pCat.place(player.x, player.y, player.h, player.g); }
   for (const n of NPCS) {
     if (FAC.on || !n.show() || !visible(n.x, n.y)) { n.body.hide(); continue; }
     n.body.ang = n.ang;
-    if (n.look) { n.body.pose(DT, false); n.body.place(n.x, n.y); } else { n.body.pose(DT, { sit: true }); n.body.place(n.x, n.y, n.h, n.h); }
+    if (n.look) { n.body.pose(DT, false); n.body.place(n.x, n.y); } else { n.body.pose(DT, { sit: true, idle: performance.now() / 1000 + (n.idleOff ??= Math.random() * 32), idleCyc: NPC_IDLE }); n.body.place(n.x, n.y, n.h, n.h); }
   }
-  for (const f of followers) { if (FAC.on) { f.cat.hide(); continue; } f.cat.ang = f.ang; f.cat.pose(DT, { moving: f.moving, sneak: sneaking() && f.moving }); f.cat.place(f.x, f.y, f.h, f.h > .3 ? f.h : 0); }
+  for (const f of followers) { if (FAC.on) { f.cat.hide(); continue; } f.cat.ang = f.ang; f.idle = f.moving ? 0 : (f.idle || 0) + DT; f.cat.pose(DT, { moving: f.moving, sneak: sneaking() && f.moving, sit: f.idle > 1.5, idle: f.idle + (f.idleOff ??= Math.random() * 10), idleCyc: NPC_IDLE }); f.cat.place(f.x, f.y, f.h, f.h > .3 ? f.h : 0); }
   for (const R of RATS) { if (FAC.on || !visible(R.x, R.y)) { R.body.hide(); continue; } R.body.pose(DT, true); R.body.place(R.x, R.y, 0, R.ang); }
   // 目標的黃色箭頭
   {
