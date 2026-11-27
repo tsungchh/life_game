@@ -62,6 +62,22 @@ if (!window.MAP_DATA || !window.SCENES) {
   throw new Error('data missing');
 }
 const MD = window.MAP_DATA, SC = window.SCENES;
+// 東西向的街：南側的街區（面向南）左右翻過來，這樣橫的畫面左邊一定是西、右邊一定是東
+(function orient() {
+  SC.forEach(sc => sc.fronts.forEach((f, i) => { f.seed = sc.id * 131 + i; }));   // 建築的樣子固定，不受翻轉影響
+  const flip = new Set(SC.filter(sc => sc.face === 'S').map(sc => sc.id));
+  for (const sc of SC) for (const k in sc.nav) { const n = sc.nav[k]; if (n && typeof n === 'object' && flip.has(n.to)) n.at = n.at === 'left' ? 'right' : 'left'; }
+  for (const sc of SC) if (flip.has(sc.id)) {
+    const L0 = sc.len, n = sc.nav;
+    sc.fronts = sc.fronts.map(f => Object.assign({}, f, { x0: L0 - f.x1, x1: L0 - f.x0 })).reverse();
+    [sc.left, sc.right] = [sc.right, sc.left]; [sc.leftW, sc.rightW] = [sc.rightW, sc.leftW];
+    for (const [a, b] of [['left', 'right'], ['upLeft', 'upRight'], ['downLeft', 'downRight']]) {
+      const ta = n[a], tb = n[b]; delete n[a]; delete n[b]; if (tb !== undefined) n[a] = tb; if (ta !== undefined) n[b] = ta;
+    }
+    sc.wp = sc.wp.map(([x, a, b]) => [L0 - x, a, b]).reverse();
+    sc.mirrored = true;
+  }
+})();
 // 舊手機（iOS 15 以前、舊版 Android 瀏覽器）沒有 roundRect：自己補一個，不然對話框、地圖、提示都畫不出來
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
   r = Math.max(0, Math.min(typeof r === 'number' ? r : (r && r[0]) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
@@ -488,7 +504,7 @@ function sceneCanvas(sc) {
   c.fillStyle = main ? '#f2c94c' : 'rgba(255,255,255,.6)';
   for (let x = 0; x < sw; x += 16) c.fillRect(x, 236, 9, 2);
   // 建築
-  sc.fronts.forEach((f, i) => f.gap ? drawGap(c, f, sc.id * 131 + i) : drawFacade(c, f, sc.id * 131 + i));
+  sc.fronts.forEach((f, i) => { const sd = f.seed !== undefined ? f.seed : sc.id * 131 + i; f.gap ? drawGap(c, f, sd) : drawFacade(c, f, sd); });
   drawCorner(c, sc, 'left'); drawCorner(c, sc, 'right');
   // 行道樹、路燈、路邊停車
   const lo = (sc.leftW + SIDEWALK + 3) * PX, hi = sw - (sc.rightW + SIDEWALK + 3) * PX;
@@ -1508,8 +1524,11 @@ function update(dt) {
 
   const s = cur();
   const sneak = keys.ShiftLeft || keys.ShiftRight;
-  const dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
-  const dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  const ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  // 直街：↑↓ 沿著街走（北 / 南），←→ 往建築或馬路（西 / 東）
+  const vert = isV(s), dx = !vert ? kx : s.face === 'E' ? ky : -ky, dy = !vert ? ky : s.face === 'E' ? -kx : kx;
+  const prevDir = player.dir;
   const chg = charging(), air = player.jump && player.jump.ph === 'air';
   // 在路口可以往上走進交叉的街道（往遠方延伸的那條馬路）
   const cEnd = s.interior ? null : inCorner('left') ? 'left' : inCorner('right') ? 'right' : null;
@@ -1524,13 +1543,18 @@ function update(dt) {
   player.y = Math.max(yMin, Math.min(Y_MAX, player.y + dy * YSPEED * (sneak ? .45 : 1) * dt * (chg ? 0 : air ? .6 : 1)));
   if (player.y < Y_MIN && cEnd) {   // 走在往遠方的馬路上：慢慢靠到馬路中間
     const half = cEnd === 'left' ? s.leftW : s.rightW, q = (Y_MIN - player.y) / (Y_MIN - BASE + 30);
-    const mid = half * .5 * (1 - (1 - FAR) * q), tx = cEnd === 'left' ? mid : s.len - mid;
+    const mid = vert ? half * .5 : half * .5 * (1 - (1 - FAR) * q), tx = cEnd === 'left' ? mid : s.len - mid;
     player.x += (tx - player.x) * Math.min(1, dt * 5);
   } else if (player.y < Y_MIN) player.y = Y_MIN;
   if (s.interior) player.x = Math.max(s.walk[0], Math.min(s.walk[1], player.x));
   if (dx && !chg) player.dir = Math.sign(dx);
+  if (vert) player.dir = kx && !chg ? kx : prevDir;
   jumpStep(dt, s);
   const grounded = player.z <= 0 && !player.jump;
+  if (vert && grounded && player.y > BASE + V_RC && s.nav.cross !== undefined) {
+    const c2 = SC[s.nav.cross]; player.s = c2.id; player.x = c2.len - player.x; player.y = 2 * (BASE + V_RC) - player.y;
+    return;
+  }
 
   // 走出畫面左右 → 下一段街區
   if (s.interior || !grounded && player.x > 0 && player.x < s.len) { /* 室內沒有街區連接；跳在空中時不轉彎 */ }
@@ -1540,7 +1564,11 @@ function update(dt) {
     // 路口轉彎 / 過馬路
     const end = inCorner('left') ? 'left' : inCorner('right') ? 'right' : null;
     const E = end ? end[0].toUpperCase() + end.slice(1) : '';
-    const turned = () => { player.turnLock = true; const c = cur(), right = player.x < c.len / 2; flash(`轉進 ${c.street}：往 ${right ? '→' : '←'} 走是往${COMPASS[right ? RIGHT_OF[c.face] : LEFT_OF[c.face]]}`); };
+    const turned = () => {
+      player.turnLock = true; const c = cur(), fwd = player.x < c.len / 2;
+      if (isV(c)) { const south = (c.face === 'E') === fwd; flash(`轉進 ${c.street}：往 ${south ? '↓' : '↑'} 走是往${south ? '南' : '北'}`); }
+      else flash(`轉進 ${c.street}：往 ${fwd ? '→' : '←'} 走是往${fwd ? '東' : '西'}`);
+    };
     if (end && s.nav['up' + E] && player.y <= BASE - 24) { enter(s.nav['up' + E], 200); downHold = 0; turned(); }
     else if (dy < 0 && end && player.y <= Y_MIN && !s.nav['up' + E]) { if (!toast) flash('這個方向沒有路'); }
     else if (dy > 0 && end && s.nav['down' + E] && player.y >= Y_MAX && !player.turnLock) {
@@ -1549,7 +1577,7 @@ function update(dt) {
     } else if (dy > 0 && player.y >= Y_MAX) {
       downHold += dt;
       if (!end && s.nav.cross && downHold > .35) {
-        const nx = s.len - player.x; player.s = s.nav.cross; player.x = nx; player.y = 166; hist = []; downHold = 0;
+        const nx = s.face === 'N' || s.face === 'S' ? player.x : s.len - player.x; player.s = s.nav.cross; player.x = nx; player.y = 166; hist = []; downHold = 0;
         flash('過馬路到對面');
       }
     } else downHold = 0;
@@ -1770,7 +1798,7 @@ function renderTalk() {   // 路人的小對話泡泡（畫在放大後的畫面
   ctx.font = 'bold 13px "Microsoft JhengHei", "Noto Sans TC", sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   for (const b of amb.talk) {
     const w = b.who, h = w.lane !== undefined ? 30 : 50;
-    const sx = (w.x * PX - camX) * Z, sy = (w.y - h * depth(Math.min(Y_MAX, w.y)) - CAMY) * Z;
+    const bp = scrPos(SC[amb.s], w.x, w.y), sx = bp[0] * Z, sy = (bp[1] - h * (isV(SC[amb.s]) ? SPR : depth(Math.min(Y_MAX, w.y))) - CAMY) * Z;
     const tw = ctx.measureText(b.text).width + 18, a = Math.min(1, b.life * 3);
     ctx.globalAlpha = a;
     ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2.5;
@@ -1888,6 +1916,227 @@ function blip(who) { if (!sfxOK() || who === '旁白') return; tone(VOICE[who] |
    ========================================================= */
 let camX = 0;
 const entScreen = [];   // 這一幀畫在畫面上的角色（給對話泡泡定位）
+/* =========================================================
+   南北向的街道：直的畫面（從上往下看，北邊在上面）
+   ↑ 一定是北、↓ 一定是南、← 一定是西、→ 一定是東
+   遊戲邏輯沿用原本的座標（x 沿著街、y 從建築往馬路），只有畫法和方向鍵對應不同
+   ========================================================= */
+const isV = s => !!s && !s.interior && (s.face === 'E' || s.face === 'W');
+const V_RC = 86;            // 建築線到馬路中線的距離（y 從 150 到 236）
+const V_HALF = 320;         // 直街畫布：馬路中線在 x=320
+let VCAM = 0, VOX = 0;      // 直街的鏡頭：往下捲多少、馬路中線在畫面上的 x
+const vPairE = s => s.face === 'E' ? s : SC[s.nav.cross];   // 一個街區兩側裡，面向東（在東側）的那一個
+// 街區座標 → 直街畫布座標（未扣鏡頭）
+function vxy(s, xm, y) {
+  const sy = (s.face === 'E' ? xm : s.len - xm) * PX, a = y - BASE;
+  return [s.face === 'E' ? V_HALF + V_RC - a : V_HALF - V_RC + a, sy];
+}
+// 街區座標 → 畫面（緩衝區）座標
+function vpos(s, xm, y) { const [x, sy] = vxy(s, xm, y); return [x - V_HALF + VOX, sy - VCAM]; }
+// 給對話泡泡、提示用：任何場景的座標換到畫面
+function scrPos(s, xm, y) { return isV(s) ? vpos(s, xm, y) : [xm * PX - camX, y]; }
+
+// 屋頂（從上往下看的建築）
+function drawRoof(c, f, seed, side, sy0, sy1) {
+  const r = rng(seed);
+  const st = f.style === 'ruin' ? { wall: '#7d7a72', trim: '#9a968c', cor: '#55524c' } : f.style === 'loft' ? { wall: '#a4473a', trim: '#e8dcc8', cor: '#5a2418' } : STYLES[Math.floor(r() * STYLES.length)];
+  const h = f.h || 8 + r() * 6, D = Math.round(48 + Math.min(44, h * 1.1));
+  const x0 = side > 0 ? V_HALF + V_RC : V_HALF - V_RC - D, y0 = Math.round(sy0) + 1, H = Math.max(2, Math.round(sy1 - sy0) - 2);
+  const R = (x, y, w, hh, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(hh)); };
+  if (f.gap) {   // 空地 / 小公園
+    R(x0, y0, D, H, '#9aa070'); for (let i = 0; i < H * D / 90; i++) R(x0 + r() * D, y0 + r() * H, 2, 1, '#7f8a58');
+    R(side > 0 ? x0 : x0 + D - 2, y0, 2, H, '#6a6a5a');
+    return;
+  }
+  const roof = shadeColor(st.cor, 1.15);
+  R(x0, y0, D, H, roof);
+  R(x0, y0, D, 2, shadeColor(st.cor, 1.5)); R(x0, y0 + H - 2, D, 2, 'rgba(0,0,0,.25)');
+  R(side > 0 ? x0 + D - 2 : x0, y0, 2, H, 'rgba(0,0,0,.2)');
+  R(side > 0 ? x0 : x0 + D - 6, y0, 6, H, st.wall);   // 面向街道那一面的牆頂
+  R(side > 0 ? x0 + 5 : x0 + D - 6, y0, 1, H, st.trim);
+  const shop = (f.p || f.n) && f.style !== 'loft' && f.style !== 'ruin';
+  if (shop) {   // 店面：人行道上的雨遮
+    const aw = AWNING[Math.floor(r() * AWNING.length)];
+    R(side > 0 ? x0 - 5 : x0 + D, y0 + 2, 5, H - 4, aw);
+    for (let y = y0 + 4; y < y0 + H - 4; y += 4) R(side > 0 ? x0 - 5 : x0 + D, y, 5, 1, 'rgba(255,255,255,.35)');
+  }
+  if (f.style === 'ruin') {   // 工廠廢墟：破掉的屋頂和長出來的大樹
+    for (let i = 0; i < 6; i++) R(x0 + 8 + r() * (D - 16), y0 + 4 + r() * (H - 8), 6, 4, '#2a2622');
+    for (const q of [.3, .7]) { E2(c, x0 + D * .55, y0 + H * q, 14, 12, '#3f6a32'); E2(c, x0 + D * .5, y0 + H * q - 3, 8, 7, '#5a8a44'); }
+  } else {
+    if (h > 16 && H > 18) {   // 紐約的木造水塔
+      const wx = x0 + D * .6, wy = y0 + Math.min(H - 10, 10 + r() * (H - 20));
+      E2(c, wx + 2, wy + 2, 7, 7, 'rgba(0,0,0,.25)'); E2(c, wx, wy, 7, 7, '#8a5a32'); E2(c, wx, wy, 5, 5, '#a8744a'); R(wx - 7, wy - 1, 14, 1, '#4a3020');
+    }
+    for (let i = 0, n = Math.floor(H / 22) + 1; i < n; i++) {   // 冷氣主機、天窗
+      const ax = x0 + 12 + r() * (D - 26), ay = y0 + 4 + r() * Math.max(1, H - 12);
+      if (r() < .5) { R(ax, ay, 7, 5, '#c8c8c4'); R(ax + 1, ay + 1, 5, 3, '#9a9a96'); } else { R(ax, ay, 8, 6, '#9fc0cc'); R(ax, ay, 8, 1, '#e8f0f2'); }
+    }
+  }
+  if (f.n && D > 30) {   // 店名寫在屋頂邊
+    c.save(); c.font = 'bold 6px "Microsoft JhengHei", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t2 = fitText(c, f.n, D - 14), tw = c.measureText(t2).width + 6, cx = x0 + D / 2, cy = y0 + Math.min(H / 2, 10);
+    c.fillStyle = 'rgba(40,24,14,.75)'; c.fillRect(Math.round(cx - tw / 2), Math.round(cy - 4), Math.round(tw), 8);
+    c.fillStyle = '#fff3d6'; c.fillText(t2, cx, cy); c.restore();
+  }
+}
+// 一個街區（兩側）畫成一張直的畫布：馬路、人行道、兩側的屋頂、上下兩端的路口
+const vCache = new Map();
+function vCanvas(sE) {
+  const key = sE.id + ':' + Q;
+  if (vCache.has(key)) return vCache.get(key);
+  const sW = SC[sE.nav.cross], Hh = Math.ceil(sE.len * PX), WW = V_HALF * 2;
+  const cv2 = document.createElement('canvas'); cv2.width = WW * Q; cv2.height = Hh * Q;
+  const c = cv2.getContext('2d'); c.setTransform(Q, 0, 0, Q, 0, 0);
+  const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const r = rng(sE.id * 3 + 1), main = sE.street === 'Lorimer St' || sE.street === 'Metropolitan Ave';
+  R(0, 0, WW, Hh, '#4a4440');   // 後面的街區（屋頂之間的縫）
+  // 人行道、路緣、馬路
+  for (const sd of [-1, 1]) {
+    const xs = sd > 0 ? V_HALF + 48 : V_HALF - 86;
+    R(xs, 0, 38, Hh, '#d9d2c4'); for (let y = 0; y < Hh; y += 12) R(xs, y, 38, 1, 'rgba(0,0,0,.07)'); R(xs + 19, 0, 1, Hh, 'rgba(0,0,0,.05)');
+    R(sd > 0 ? V_HALF + 44 : V_HALF - 48, 0, 4, Hh, '#b8b0a0');
+  }
+  R(V_HALF - 44, 0, 88, Hh, '#5b5b60');
+  for (let i = 0; i < Hh / 3; i++) R(V_HALF - 44 + r() * 88, r() * Hh, 1, 1, 'rgba(0,0,0,.08)');
+  for (let y = 0; y < Hh; y += 16) R(V_HALF - 1, y, 2, 9, main ? '#f2c94c' : 'rgba(255,255,255,.6)');
+  // 兩側的建築（屋頂）
+  sE.fronts.forEach((f, i) => drawRoof(c, f, f.seed !== undefined ? f.seed : sE.id * 131 + i, 1, f.x0 * PX, f.x1 * PX));
+  sW.fronts.forEach((f, i) => drawRoof(c, f, f.seed !== undefined ? f.seed : sW.id * 131 + i, -1, (sW.len - f.x1) * PX, (sW.len - f.x0) * PX));
+  // 消防栓
+  for (const [sc2, sd] of [[sE, 1], [sW, -1]]) for (const hx of decor(sc2).hydrants) {
+    const [x, y] = vxy(sc2, hx, CURB - 3); E2(c, x, y, 2.5, 2.5, '#c0392b'); E2(c, x, y, 1.2, 1.2, '#e74c3c');
+  }
+  // 上下兩端：交叉的東西向街道（橫的）
+  for (const [y0, w, crossName] of [[0, sE.leftW * PX, sE.left[0]], [Hh - sE.rightW * PX, sE.rightW * PX, sE.right[0]]]) {
+    R(0, y0, WW, w, '#5b5b60');
+    const top = y0 === 0;
+    for (let x = 0; x < WW; x += 16) R(x, top ? y0 + 1 : y0 + w - 3, 9, 2, 'rgba(255,255,255,.55)');   // 東西向馬路的分隔線（在路口外側）
+    for (const sd of [-1, 1]) {   // 斑馬線：跨過東西向的街（沿著人行道）
+      const xs = sd > 0 ? V_HALF + 48 : V_HALF - 86;
+      for (let yy = y0 + 3; yy < y0 + w - 3; yy += 5) R(xs + 3, yy, 32, 3, 'rgba(255,255,255,.85)');
+    }
+    const zy = top ? y0 + w : y0 - 12;   // 斑馬線：跨過南北向的街
+    for (let x = V_HALF - 42; x < V_HALF + 42; x += 6) R(x, zy + 1, 3, 10, 'rgba(255,255,255,.85)');
+    if (crossName) {
+      c.font = 'bold 7px Arial, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center';
+      for (const cx of [V_HALF - 170, V_HALF + 170]) { const tw = c.measureText(crossName).width + 8; c.fillStyle = '#1f6f3e'; c.fillRect(cx - tw / 2, y0 + w / 2 - 5, tw, 10); c.fillStyle = '#fff'; c.fillText(crossName, cx, y0 + w / 2); }
+    }
+  }
+  // 街名寫在馬路上
+  c.save(); c.translate(V_HALF + 22, Hh / 2); c.rotate(-Math.PI / 2); c.font = 'bold 8px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillText(sE.street.toUpperCase(), 0, 0); c.restore();
+  vCache.set(key, cv2);
+  return cv2;
+}
+function drawCarTop(x, y, down, color) {
+  const c = bctx; c.save(); c.translate(Math.round(x), Math.round(y)); if (!down) c.rotate(Math.PI);
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.roundRect(-7, -10, 16, 22, 4); c.fill();
+  c.fillStyle = color; c.beginPath(); c.roundRect(-8, -12, 16, 22, 4); c.fill();
+  c.fillStyle = shadeColor(color, .8); c.fillRect(-8, -2, 16, 2);
+  c.fillStyle = '#a9cfe6'; c.fillRect(-6, 1, 12, 5); c.fillRect(-6, -9, 12, 3);
+  c.fillStyle = '#fff3c4'; c.fillRect(-7, 9, 3, 1); c.fillRect(4, 9, 3, 1);
+  c.restore();
+}
+// 直街的鏡頭和畫面
+function renderV(s, title) {
+  const sE = vPairE(s), sW = SC[sE.nav.cross], Hh = sE.len * PX;
+  VOX = Math.round(BW / 2);
+  const [, psy] = vxy(s, player.x, player.y);
+  const visH = BH / ZOOM, m = BH * .5;
+  VCAM = Math.max(-m, Math.min(Hh - BH + m, psy - player.z - BH * .55));
+  if (Hh + 2 * m <= BH) VCAM = (Hh - BH) / 2;
+  CAMY = ZOOM === 1 ? 0 : Math.max(0, Math.min(BH - visH, psy - VCAM - visH * .6));
+  camX = 0;
+  bctx.fillStyle = '#4a4440'; bctx.fillRect(0, 0, BW, BH);
+  const ox = Math.round((VOX - V_HALF) * Q) / Q, oy = Math.round(-VCAM * Q) / Q;
+  bctx.drawImage(vCanvas(sE), ox, oy, V_HALF * 2, Hh);
+  // 上下兩端接著畫下一段街區
+  for (const [nv, above] of [[sE.nav.left, true], [sE.nav.right, false]]) {
+    const nb = nv && SC[nv.to];
+    if (nb && isV(nb)) { const nE = vPairE(nb), nh = nE.len * PX; bctx.drawImage(vCanvas(nE), ox, above ? oy - nh : oy + Hh, V_HALF * 2, nh); }
+    else { bctx.fillStyle = '#6a6a5a'; bctx.fillRect(ox, above ? oy - BH : oy + Hh, V_HALF * 2, BH); }
+  }
+  // 角色、樹、小物：依畫面上的 y 排序
+  const ents = [], em = [];
+  entScreen.length = 0;
+  const pair = [sE.id, sW.id], inPair = id => id === sE.id || id === sW.id;
+  const add = (sy, draw) => ents.push({ y: sy, draw });
+  const k = SPR;
+  for (const sc2 of [sE, sW]) {
+    for (const tr of decor(sc2).trees) { const [x, y] = vpos(sc2, tr.x, CURB - 1); if (y > -60 && y < BH + 20) add(y, () => { bctx.save(); bctx.translate(x - tr.x * PX, y - CURB); drawTree(tr); bctx.restore(); }); }
+    for (const pc of decor(sc2).perches) { const [x, y] = vpos(sc2, pc.x, pc.y + 4); if (y > -40 && y < BH + 20) add(y, () => { bctx.save(); bctx.translate(x - pc.x * PX, y - (pc.y + 4)); drawPerch(pc); bctx.restore(); }); }
+  }
+  const amS = SC[amb.s];
+  if (inPair(amb.s)) {
+    for (const cr of amb.cars) if (cr.active) { const [x, y] = vpos(amS, cr.x, cr.y); const down = (amS.face === 'E') === (cr.dir > 0); add(y + 10, () => drawCarTop(x, y, down, cr.color)); }
+    for (const p of amb.peds) { const [x, y] = vpos(amS, p.x, p.y); add(y, () => outlined(x, y, (xx, yy) => drawHuman(xx, yy, p.look, p.face || p.dir, p.moving, p.ph, k * HUMAN))); if (p.emote) em.push([x, y - 62 * k * HUMAN, p.emote.ch]); }
+    for (const g of amb.pigeons) if (!g.gone) { const [x, y] = vpos(amS, g.x, g.y); add(g.fly ? 9999 : y, () => { bctx.save(); bctx.translate(x, 0); bctx.scale(g.dir, 1); drawPigeon(0, y - (g.fly ? g.alt : 0), t * (g.fly ? 1.3 : 1) + g.ph, k * .9, g.fly); bctx.restore(); }); }
+  }
+  for (const n of npcs) if (n.show() && inPair(n.s)) {
+    const [x, y] = vpos(SC[n.s], n.x, n.y), h = n.kind === 'human' ? 42 : 28;
+    add(y, () => outlined(x, y, (xx, yy) => {
+      if (n.kind === 'cat') drawCat(xx, yy, CAT[n.pal], n.dir, n.moving, t + n.hx, k, !n.wander || !n.moving);
+      else if (n.kind === 'human') drawHuman(xx, yy, n.look, n.dir, n.moving, t + n.hx, k * HUMAN);
+      else if (n.kind === 'pigeon') { G.save(); G.translate(xx, 0); G.scale(n.dir, 1); drawPigeon(0, yy, t + n.hx, k); G.restore(); }
+      else drawSquirrel(xx, yy, t, k);
+    }));
+    entScreen.push({ who: n.speaker, x, y: y - h * k - CAMY });
+    if (n.emote) em.push([x, y - (h + 8) * k, n.emote.ch]);
+  }
+  if (!title) {
+    followers.forEach((f, i) => {
+      const h = hist[hist.length - 1 - (i + 1) * 9] || hist[0];
+      if (!h || !inPair(h.s)) return;
+      const [x, y] = vpos(SC[h.s], h.x, h.y);
+      add(y, () => outlined(x, y, (xx, yy) => drawCat(xx, yy, CAT[f.pal], h.dir, player.moving, t + i * 1.7, k, player.idle > .8 + i * .4)));
+      entScreen.push({ who: PAL_NAME[f.pal], x, y: y - 28 * k - CAMY });
+    });
+    for (const rt of rats) if (inPair(rt.s)) {
+      const [x, y] = vpos(SC[rt.s], rt.x, rt.y);
+      add(y, () => { bctx.fillStyle = 'rgba(255,60,48,.13)'; bctx.beginPath(); bctx.ellipse(x, y, SEE * PX, SEE * PX * .9, 0, 0, 7); bctx.fill(); drawRat(x, y, Math.sign(rt.v) * (SC[rt.s].face === 'E' ? 1 : -1), t, k); });
+    }
+    const [px, py] = vpos(s, player.x, player.y), z = player.z, under = platUnder(s, player.x, player.y, z), sz = under ? under.h : 0;
+    let sortY = py;
+    for (const p of scenePlats(s)) if (p.h <= z + .01 && onPlat(p, player.x, player.y)) sortY = Math.max(sortY, vpos(s, player.x, p.front)[1] + .5);
+    add(sortY, () => {
+      if (invuln && Math.floor(t * 10) % 2) return;
+      const lift = Math.min(1, (z - sz) / 70);
+      bctx.fillStyle = `rgba(70,35,10,${.25 * (1 - lift * .5)})`; bctx.beginPath(); bctx.ellipse(px, py - sz, 12 * k * (1 - lift * .4), 4 * k * (1 - lift * .4), 0, 0, 7); bctx.fill();
+      outlined(px, py - z, (xx, yy) => { if (PASS !== 'shadow') drawJumpCat(xx, yy, k); });
+    });
+    entScreen.push({ who: player.name, x: px, y: py - z - 28 * k - CAMY });
+  }
+  ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());
+  // 落葉、灰塵（原本的粒子是街區座標，換過來）
+  for (const p of amb.parts) {
+    if (!inPair(amb.s) || p.kind === 'mote') continue;
+    const [x, y] = vpos(amS, p.x / PX, p.kind === 'leaf' && !p.landed ? CURB - 10 : p.y);
+    if (p.kind === 'leaf') { bctx.fillStyle = p.col; bctx.fillRect(Math.round(x + (p.landed ? 0 : Math.sin(t * 3 + p.ph) * 6)), Math.round(y), 2, 1); }
+    else { bctx.fillStyle = p.kind === 'steam' ? `rgba(255,250,240,${.3 * p.life / p.max})` : `rgba(200,180,150,${.5 * p.life / p.max})`; bctx.beginPath(); bctx.arc(x, y, p.r, 0, 7); bctx.fill(); }
+  }
+  for (const [x, y, ch] of em) drawEmote(x, y, ch);
+  const ob = OBJECTIVES[stage];
+  if (!title && ob.at && inPair(ob.at.s)) { const [x, y0] = vpos(SC[ob.at.s], ob.at.x, ob.at.y), y = y0 - 30 + Math.sin(t * 4) * 3; bctx.fillStyle = '#ff5a36'; bctx.beginPath(); bctx.moveTo(x - 4, y); bctx.lineTo(x + 4, y); bctx.lineTo(x, y + 6); bctx.fill(); }
+  lighting();
+}
+// 直街的路牌：上下兩端各通到哪裡
+function vHints(s) {
+  const sE = vPairE(s), sW = SC[sE.nav.cross], Hh = sE.len * PX;
+  const [, psy] = vxy(s, player.x, player.y);
+  const S = (x, y) => [(x - V_HALF + VOX) * Z, (y - VCAM - CAMY) * Z];
+  const ORANGE = 'rgba(255,90,54,.95)', BROWN = 'rgba(58,34,20,.88)', GREY = 'rgba(70,64,60,.6)';
+  for (const top of [true, false]) {
+    const bandH = (top ? sE.leftW : sE.rightW) * PX, yc = top ? bandH / 2 : Hh - bandH / 2;
+    if (Math.abs(psy - yc) > 130) continue;
+    const east = top ? sE.nav.upLeft : sE.nav.upRight, west = top ? sW.nav.upRight : sW.nav.upLeft, on = top ? sE.nav.left : sE.nav.right;
+    const lab = (arrow, d, nv) => nv ? `${arrow} 往${COMPASS[d]}：${SC[nv.to].street}` : `${arrow} ${COMPASS[d]}：沒有路`;
+    let [x, y] = S(V_HALF + 150, yc); chip(lab('→', 'E', east), Math.min(W - 110, x), y, east ? ORANGE : GREY);
+    [x, y] = S(V_HALF - 150, yc); chip(lab('←', 'W', west), Math.max(110, x), y, west ? ORANGE : GREY);
+    [x, y] = S(V_HALF, top ? -24 : Hh + 24); chip(lab(top ? '↑' : '↓', top ? 'N' : 'S', on), x, Math.max(40, Math.min(H - 40, y)), on ? BROWN : GREY);
+  }
+}
+
 const camM = () => Math.min(260, Math.round(BW / 2));   // 鏡頭最多超出街區幾個像素（夠把路口放在畫面中間）
 // 路口對面：把下一段街區的開頭接著畫出來（走過斑馬線就是那裡）
 function drawNeighbors(s, cx0, sw) {
@@ -1928,7 +2177,7 @@ function render() {
   G = bctx;
   bctx.setTransform(Q, 0, 0, Q, 0, 0);
   bctx.imageSmoothingEnabled = false;
-  if (FAC.on) facWorld(); else {   // 工廠廢墟有自己的畫面
+  if (FAC.on) facWorld(); else if (isV(s) && !title) renderV(s, title); else {   // 工廠廢墟、直街有自己的畫面
   bctx.fillStyle = '#5b5b60'; bctx.fillRect(0, 0, BW, BH);
   if (!s.interior) drawSkyline(bctx, s, camX);
   const cx0 = Math.round(-camX * Q) / Q;
@@ -2091,18 +2340,19 @@ function renderHints(s) {
   if (dlg) return;
   const face = s.face;
   // 左右兩端：繼續走 / 轉彎
-  if (!s.interior) for (const end of ['left', 'right']) {
+  if (isV(s)) vHints(s);
+  else if (!s.interior) for (const end of ['left', 'right']) {
     const E = end === 'left' ? 'Left' : 'Right', cross = names(end === 'left' ? s.left : s.right);
     const nearEnd = end === 'left' ? player.x < Math.min(14, s.len / 2) : player.x >= Math.max(s.len - 14, s.len / 2);
     if (!nearEnd) continue;
     const x = end === 'left' ? 16 : W - 16, al = end === 'left' ? 'left' : 'right';
-    const dir = end === 'left' ? LEFT_OF[face] : RIGHT_OF[face];
+    const dir = end === 'left' ? 'W' : 'E';
     crossroad(s, end, cross, dir);
   }
-  if (player.y > Y_MAX - 6 && !inCorner('left') && !inCorner('right') && s.nav.cross) chip('按住 ↓ 過馬路到對面', W / 2, H - 40);
+  if (!isV(s) && player.y > Y_MAX - 6 && !inCorner('left') && !inCorner('right') && s.nav.cross) chip('按住 ↓ 過馬路到對面', W / 2, H - 40);
   const ni = nearestInteract();
   if (ni) {
-    const e = entScreen.find(e => e.who === ni.speaker) || { x: ni.x * PX - camX, y: ni.y - 30 };
+    const sp = scrPos(s, ni.x, ni.y), e = entScreen.find(e => e.who === ni.speaker) || { x: sp[0], y: sp[1] - 30 - CAMY };
     chip(touchText(ni.label || '💬 空白鍵'), e.x * Z, (e.y - 6) * Z, '#ff5a36');
   }
   for (const n of npcs) if (n.show() && n.s === player.s && Math.abs(n.x - player.x) < 8 && n !== ni) {
@@ -2145,7 +2395,7 @@ function renderHUD(s) {
   ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff'; ctx.fillText(`REC  ${timeStr}`, 44, 31);
   ctx.font = '13px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-  ctx.fillStyle = '#fff3d6'; ctx.fillText(FAC.on ? '📍 工廠廢墟（秘密基地）· ' + FLOOR_NAME[FAC.A.mu.fl] : s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· ←${COMPASS[LEFT_OF[s.face]]} →${COMPASS[RIGHT_OF[s.face]]} ↑${COMPASS[s.face]} ↓${COMPASS[BACK_OF[s.face]]}`, 22, 56);
+  ctx.fillStyle = '#fff3d6'; ctx.fillText(FAC.on ? '📍 工廠廢墟（秘密基地）· ' + FLOOR_NAME[FAC.A.mu.fl] : s.interior ? `📍 小姆家 2B · ${dlg && dlg.src === INTRO && dlg.i < 5 ? '客廳' : homeRoom(player.x, player.y)}` : `📍 ${s.street}（${names(s.left)} ↔ ${names(s.right)}）· ${isV(s) ? '↑北 ↓南 ←西 →東' : `←西 →東 ↑${COMPASS[s.face]} ↓${COMPASS[BACK_OF[s.face]]}`}`, 22, 56);
   ctx.fillStyle = '#ffd27a'; ctx.fillText('目標：' + (FAC.on ? touchText(FAC.obj) : (s.interior && OBJECTIVES[stage].at && OBJECTIVES[stage].at.s !== HOME.id ? '走到餐廳旁的黑色大門出門 → ' : '') + OBJECTIVES[stage].text), 22, 80);
 
   if (!s.interior && !FAC.on) {
@@ -2188,7 +2438,7 @@ function renderDialog() {
   ctx.font = '20px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
   const ent = !dlg.dark && entScreen.find(e => e.who === who);
   const rat = !ent && who === '老鼠' && !dlg.dark && rats.find(r => r.s === player.s);
-  const anchor = ent ? { x: ent.x * Z, y: ent.y * Z } : rat ? { x: (rat.x * PX - camX) * Z, y: (rat.y - 14 - CAMY) * Z } : null;
+  const rp = rat && scrPos(SC[rat.s], rat.x, rat.y), anchor = ent ? { x: ent.x * Z, y: ent.y * Z } : rat ? { x: rp[0] * Z, y: (rp[1] - 14 - CAMY) * Z } : null;
   const maxW = anchor ? 330 : Math.min(720, W - 80);
   const lines = wrap(text, maxW);
   const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 36, bh = lines.length * 30 + 26;
