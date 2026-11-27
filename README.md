@@ -31,7 +31,7 @@
 
 線上版：https://tsungchh.github.io/life_game/3d.html
 
-用 three.js（放在 `lib/`）做的微 3D 版本，鏡頭固定從斜上方往下看：建築是方塊，正面直接貼上 2D 版畫好的像素店面（程式在 `art.js`，從 `index.html` 抽出來共用），角色也是 2D 版的像素畫，貼在面向鏡頭的板子上。目前只開放一小塊地圖：
+用 three.js（放在 `lib/`）做的微 3D 版本，鏡頭從斜上方往下看。建築用 OpenStreetMap 真實的建築輪廓長成立體的樓：側牆和後牆是磚牆、外牆板和窗戶，屋頂有女兒牆、煙囪、天窗、冷氣、水塔；臨街那面貼上 2D 版畫好的像素店面（程式在 `art.js`，從 `index.html` 抽出來共用），再加上凸出的屋簷、窗台和店家的遮雨棚。貓咪、路人、鴿子是低多邊形的 3D 小模型，顏色和花紋跟 2D 版一樣，會轉向、走路、搖尾巴、坐下、跳。目前只開放一小塊地圖：
 
 - Lorimer St：Skillman Ave 到 Grand St（牛牛的地盤）
 - Skillman Ave：Lorimer St 到 Leonard St（小姆家、工廠廢墟）
