@@ -758,35 +758,42 @@ class Cat3D {
     const H = this.head = grp(T, [.76, .3, 0]); H.scale.setScalar(1.3);
     this.eyes = [];
     if (p.blaze) {
-      // 小姆：倒三角的臉（上面寬、往下收到尖尖的下巴），深棕色面罩中間一道白色倒 V，細長往上挑的杏眼，大耳朵
-      part(H, SPH, p.body, [0, .03, 0], [.18, .16, .225], { outline: 1.07, shadow: true });
-      part(H, SPH, '#ffffff', [.06, -.06, 0], [.12, .085, .13], { outline: 1.06 });
-      const mk = '#7a5238', mkD = '#4e3424';   // 焦糖棕的面罩，靠耳朵、後腦深一點
-      part(H, SPH, mkD, [-.07, .07, 0], [.15, .14, .215]);
-      for (const z of [.15, -.15]) part(H, SPH, mk, [.02, .06, z], [.14, .1, .08]);                                  // 兩頰外側
-      for (const z of [.095, -.095]) part(H, SPH, mk, [.05, .1, z], [.14, .135, .065], { rot: [z > 0 ? -.62 : .62, 0, 0] });   // 從外眼角斜斜收到頭頂中間
-      for (const z of [.12, -.12]) part(H, SPH_LO, mkD, [-.02, .13, z], [.1, .06, .08]);
-      for (const z of [.03, -.03]) part(H, SPH, '#ffffff', [.135, -.055, z], [.045, .035, .045]);   // 嘴邊（扁扁的，不要往前凸）
-      part(H, SPH, '#ffffff', [.09, -.11, 0], [.045, .035, .05]);  // 小小的尖下巴
-      part(H, SPH_LO, '#f0a0ae', [.175, -.022, 0], [.018, .014, .024]);   // 鼻子就在眼睛下面
+      // 小姆：棕色像一頂帽子只在頭頂（額頭兩側、頭頂、耳朵），到眼睛上緣為止；中間一道細細的白色倒 V
+      // 眼睛以下全白：蓬蓬的白色臉頰毛、小小的粉紅鼻子、ω 形的嘴巴
+      part(H, SPH, '#ffffff', [0, .02, 0], [.18, .16, .22], { outline: 1.07, shadow: true });
+      const mk = '#7a5238', mkD = '#4e3424';
+      part(H, SPH, mkD, [-.07, .09, 0], [.14, .12, .2]);                                                              // 後腦勺、頭頂
+      for (const z of [.1, -.1]) part(H, SPH, mk, [.045, .115, z], [.135, .085, .085], { rot: [z > 0 ? -.45 : .45, 0, 0] });   // 額頭兩側，往中間收成倒 V
+      for (const z of [.15, -.15]) part(H, SPH, mk, [.0, .1, z], [.12, .075, .075]);                                    // 太陽穴（到眼睛上緣）
+      // 白色蓬毛：臉頰、下巴、脖子一圈
+      for (const [x, y, z, r] of [[.06, -.05, .12, .085], [.06, -.05, -.12, .085], [.02, -.02, .17, .07], [.02, -.02, -.17, .07], [.08, -.1, .07, .07], [.08, -.1, -.07, .07], [.07, -.13, 0, .07], [.0, -.12, .12, .08], [.0, -.12, -.12, .08]])
+        part(H, SPH_LO, '#ffffff', [x, y, z], [r * .9, r * .85, r], { outline: 1.05 });
+      for (const z of [.032, -.032]) part(H, SPH, '#ffffff', [.14, -.05, z], [.045, .036, .045]);   // 嘴邊
+      part(H, SPH_LO, '#f0a0ae', [.18, -.02, 0], [.016, .013, .022]);                               // 鼻子
+      {   // 嘴巴（鼻子下面一小段直線，再分成兩邊的 ω）
+        const mouth = new THREE.MeshBasicMaterial({ color: '#6a3a32' });
+        const tube = pts => H.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), 8, .0045, 4), mouth));
+        tube([[.184, -.03, 0], [.185, -.045, 0], [.184, -.058, 0]]);
+        for (const z of [1, -1]) tube([[.184, -.058, 0], [.183, -.069, .012 * z], [.18, -.068, .026 * z], [.175, -.06, .036 * z]]);
+      }
       {   // 白色鬍鬚
         const v = [];
-        for (const z of [1, -1]) for (const [dy, dz] of [[.02, .17], [-.01, .19], [-.04, .17]]) v.push(.15, -.05, .05 * z, .18, -.05 + dy, (.05 + dz) * z);
+        for (const z of [1, -1]) for (const [dy, dz] of [[.02, .17], [-.01, .19], [-.04, .17]]) v.push(.15, -.048, .05 * z, .19, -.048 + dy, (.05 + dz) * z);
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         H.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff' })));
       }
-      for (const z of [.088, -.088]) {
-        const E = grp(H, [.17, .05, z]); E.scale.setScalar(1.18); E.rotation.x = z > 0 ? -.13 : .13; E.rotation.y = z > 0 ? -.15 : .15;
-        part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .04, .061]);   // 眼線
-        part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .036, .056]);
-        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.012 : .012], [.013, .03, .024]);
-        part(E, SPH_LO, '#ffffff', [.025, .014, z > 0 ? -.02 : .02], [.006, .009, .009]);
+      for (const z of [.09, -.09]) {   // 藍色杏眼，上眼皮貼著棕色的邊
+        const E = grp(H, [.168, .055, z]); E.scale.setScalar(1.08); E.rotation.x = z > 0 ? -.15 : .15; E.rotation.y = z > 0 ? -.2 : .2;
+        part(E, SPH_LO, '#2a1a12', [-.003, 0, 0], [.026, .036, .062]);
+        part(E, SPH_LO, p.eye, [0, 0, 0], [.027, .031, .057]);
+        part(E, SPH_LO, '#141414', [.018, 0, z > 0 ? -.012 : .012], [.013, .027, .022]);
+        part(E, SPH_LO, '#ffffff', [.025, .012, z > 0 ? -.02 : .02], [.006, .008, .008]);
         this.eyes.push(E);
       }
-      for (const z of [.13, -.13]) {
-        const rot = [z > 0 ? .42 : -.42, 0, -.12];
-        part(H, CONE, p.ear, [-.03, .2, z], [.11, .25, .085], { rot });
-        part(H, CONE, '#f1a7b0', [-.005, .19, z * .97], [.065, .17, .045], { rot });
+      for (const z of [.14, -.14]) {   // 大耳朵，左右分得開
+        const rot = [z > 0 ? .5 : -.5, 0, -.1];
+        part(H, CONE, mkD, [-.03, .2, z], [.12, .27, .09], { rot });
+        part(H, CONE, '#e8a0a8', [-.005, .19, z * .97], [.07, .18, .045], { rot });
       }
     } else {
       part(H, SPH, p.body, [0, 0, 0], [.19, .17, .2], { outline: 1.07, shadow: true });
