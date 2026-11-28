@@ -446,13 +446,17 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-scene.add(new THREE.HemisphereLight('#ffeccc', '#c8a87e', 2.0));   // 日式插畫：亮、暖、陰影淡淡帶顏色
+const hemi = new THREE.HemisphereLight('#ffeccc', '#c8a87e', 2.0); scene.add(hemi);   // 日式插畫：亮、暖、陰影淡淡帶顏色
 const sun = new THREE.DirectionalLight('#ffd9a0', 1.75);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 200 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
 scene.add(sun, sun.target);
+function setDusk(on) {   // 頂樓：黃昏，天空變橘粉色、太陽偏紅、串燈更亮
+  hemi.color.set(on ? '#ffc4a0' : '#ffeccc'); hemi.groundColor.set(on ? '#8a6a78' : '#c8a87e'); hemi.intensity = on ? 1.55 : 2.0;
+  sun.color.set(on ? '#ff8a4a' : '#ffd9a0'); sun.intensity = on ? 1.45 : 1.75;
+}
 const SUN_OFF = new THREE.Vector3(-55, 48, 40);   // 秋天下午，太陽在西南方
 
 // 擋在鏡頭和小貓之間的建築：挖一個點點狀的洞（看得到後面的路）
@@ -1452,9 +1456,24 @@ function buildRoof(g) {
   for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(ft(.9 + i * .06), ft(.07), 6, 20), M('#3aa84a')); m.rotation.x = -Math.PI / 2; m.position.set(X(17.4 + i * .1), ft(.1 + i * .07), Z(7.2)); g.add(m); }
   // 懸臂陽傘：黑色底座、木頭桿子、收起來的深藍色傘布
   B(19.5, 11, 3, 3, .6, '#2a2a2c', 0, true); C(21, 12.5, .25, 12, '#b0603a', .6, 10); HPL.push({ x0: X(20.6), x1: X(21.4), z0: Z(12.1), z1: Z(12.9), h: ft(12) });
-  B(17.6, 12.3, 3.4, .4, .4, '#b0603a', 12.2);
-  C(17.8, 12.5, .2, 1.2, '#222', 11); C(17.8, 12.5, .75, 7.5, '#283050', 3.3, 12, .25); C(17.8, 12.5, .45, 1, '#283050', 2.4, 12, .75);
-  B(17, 12.4, 1.6, .2, .3, '#283050', 6);
+  { const n0 = g.children.length;
+    B(17.6, 12.3, 3.4, .4, .4, '#b0603a', 12.2);
+    C(17.8, 12.5, .2, 1.2, '#222', 11); C(17.8, 12.5, .75, 7.5, '#283050', 3.3, 12, .25); C(17.8, 12.5, .45, 1, '#283050', 2.4, 12, .75);
+    B(17, 12.4, 1.6, .2, .3, '#283050', 6);
+    const shut = new THREE.Group(); for (const m of g.children.slice(n0)) shut.add(m); g.add(shut);
+    // 打開的傘：懸臂伸到柚木桌上面，深藍色的八角傘面
+    const open = new THREE.Group(); open.visible = false; g.add(open);
+    const cx = 11.8, cz = 10.8, top = 9.4, R = 5.4;
+    const umbM = new THREE.MeshLambertMaterial({ color: '#283a66', side: THREE.DoubleSide, transparent: true, opacity: .95 });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(ft(R), ft(1.5), 8, 1, true), umbM); cone.position.set(X(cx), ft(top - .75), Z(cz)); cone.castShadow = true; open.add(cone);
+    const rimM = new THREE.MeshLambertMaterial({ color: '#c8a060', transparent: true, opacity: .95 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(ft(R), ft(.06), 4, 8), rimM); rim.rotation.x = Math.PI / 2; rim.rotation.z = Math.PI / 8; rim.position.set(X(cx), ft(top - 1.5), Z(cz)); open.add(rim);
+    const L = Math.hypot(21 - cx, 12.5 - cz), arm = new THREE.Mesh(BOX, M('#b0603a')); arm.scale.set(ft(L), ft(.35), ft(.35)); arm.position.set(X((21 + cx) / 2), ft(top + .2), Z((12.5 + cz) / 2)); arm.rotation.y = -Math.atan2(cz - 12.5, cx - 21) + Math.PI; open.add(arm);
+    const tip = new THREE.Mesh(SPH_LO, M('#222')); tip.scale.setScalar(ft(.3)); tip.position.set(X(cx), ft(top + .2), Z(cz)); open.add(tip);
+    // 傘下的小燈：開會時桌子是暖暖的
+    const ul = new THREE.PointLight('#ffc880', 1.6, 7, 1.6); ul.position.set(X(cx), ft(top - 1.8), Z(cz)); open.add(ul);
+    HOME.umb = { shut, open, mats: [umbM, rimM], x: X(cx), z: Z(cz), r: ft(R + .4), on: false };
+  }
   // 白色的大塑膠箱
   const binM = cutaway(new THREE.MeshLambertMaterial({ color: '#f2f2f0', transparent: true, opacity: .85 }));
   B(15.2, 14.6, 3.2, 2.2, 1.7, binM, 0, true); B(15.6, 15, 2.4, 1.4, .5, '#3a2a1e', .2);   // 裡面是土：胖橘的私人沙灘
@@ -1470,7 +1489,7 @@ function buildRoof(g) {
   const bulb = new THREE.MeshBasicMaterial({ color: '#ffd98a' });
   const strand = (a, b, n, sag) => { for (let i = 0; i <= n; i++) { const t = i / n, m = new THREE.Mesh(SPH_LO, bulb); m.scale.set(ft(.13), ft(.17), ft(.13)); m.position.set(X(a[0] + (b[0] - a[0]) * t), ft(a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag), Z(a[2] + (b[2] - a[2]) * t)); g.add(m); } };
   strand([21.4, 6.8, 9.1], [21.4, 6.8, 13.5], 8, .6); strand([21.4, 6.8, 9.1], [19.6, 7.4, 3.5], 9, .8); strand([17.6, 12.4, 12.5], [21.4, 6.8, 9.1], 7, .5);   // 串燈
-  for (const [x, z] of [[21, 11], [19.5, 6], [18, 11.5]]) { const l = new THREE.PointLight('#ffc070', 1.2, 9, 1.6); l.position.set(X(x), ft(6), Z(z)); g.add(l); }
+  for (const [x, z] of [[21, 11], [19.5, 6], [18, 11.5]]) { const l = new THREE.PointLight('#ffc070', 2.2, 10, 1.6); l.position.set(X(x), ft(6), Z(z)); g.add(l); }
   // 地上的落葉
   for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.18), 5), M(PICK(['#c86a2a', '#e0a040', '#a84a24'], r))); m.rotation.x = -Math.PI / 2; m.position.set(X(1 + r() * 20), .04, Z(1 + r() * 22)); g.add(m); }
   // 地上的粉筆地圖：大家用爪子畫的 Williamsburg（Metropolitan Ave 被老鼠佔領、南邊是牛牛的地盤、問號是芙蕾雅最後出現的地方）
@@ -1656,7 +1675,7 @@ function enterHome(x = HOME_DOOR_IN[0], z = HOME_DOOR_IN[1] + .4) {
   fade(1, true); fade(0);
 }
 function exitHome() {
-  HOME.on = false; HOME.g.visible = false; window.__farGround.visible = true;
+  HOME.on = false; HOME.g.visible = false; window.__farGround.visible = true; setDusk(false);
   const p = walkPt(L.home.s, L.home.x, 1.6); player.x = p[0]; player.y = p[1]; player.h = 0; player.angT = player.ang = angOf(-L.home.s.f[0], -L.home.s.f[1]);
   cam.pitch = 0; cam.distT = HOME.saved ? HOME.saved.distT : 42; cam.tx = player.x; cam.ty = player.y;
   scene.background = FOG; scene.fog.color.copy(FOG);
@@ -1855,10 +1874,11 @@ const SPOTS = [
   { pos: () => [HX + ft(16), HZ + RZ0 + ft(4.6)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "沙發上有羅傑的毛毯，曬過太陽的味道。三花貓們可以在這裡好好養傷。"]]) },
   { pos: () => [HX + ft(19.6), HZ + RZ0 + ft(8.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "葉子掉光了……芙蕾雅說過，樹在冬天只是在睡覺。"]]) },
   { pos: () => [HX + ft(11.7), HZ + RZ0 + ft(6.6)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑的位子。他坐這裡看夕陽的時候，會偷偷分我鮭魚。"]]) },
-  { pos: () => [HX + ft(19), HZ + RZ0 + ft(10.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "陽傘打開的時候，連鴿子都看不到我們。"]]) },
+  { pos: () => [HX + ft(19), HZ + RZ0 + ft(10.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => { setUmb(!(HOME.umb && HOME.umb.on)); say([['小姆', "陽傘打開的時候，連鴿子都看不到我們。"]]); } },
   { pos: () => [HX + ft(12), HZ + RZ0 + ft(22.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "往南看，那排紅屋頂後面就是牛牛的地盤。"]]) },
 
 ];
+function setUmb(on) { const u = HOME.umb; if (!u) return; u.on = on; u.open.visible = on; u.shut.visible = !on; }
 function goRoof(up) {
   fade(1, true);
   const [x, z] = up ? [ROOF_DOOR[0] - ft(1.2), ROOF_DOOR[1]] : [HOME_DOOR_IN[0] - ft(2.6), HOME_DOOR_IN[1] + ft(1.4)];
@@ -1872,7 +1892,7 @@ function homeScene() {
     player.x = HX + ft(11.6); player.y = HZ + RZ0 + ft(10.7); player.h = ft(2.6); player.angT = player.ang = angOf(1, 0);
     const at = { fu: [21, 13.2, .6], ju: [11, 8.8, 0], hua: [13.9, 2.2, 2.1], hua2: [15.3, 2.2, 2.1] };
     for (const f of followers) { const q = at[f.pal]; if (q) { f.x = HX + ft(q[0]); f.y = HZ + RZ0 + ft(q[1]); f.h = ft(q[2]); f.moving = false; f.hold = true; } }
-    cam.tx = player.x; cam.ty = player.y;
+    cam.tx = player.x; cam.ty = player.y; setUmb(true);
   }
   say([
     ['旁白', '大家一路跳過一排又一排的屋頂，終於回到小姆家的頂樓。'],
@@ -2633,6 +2653,14 @@ document.getElementById('go').addEventListener('click', () => {
   introStart();
   say(INTRO, () => toast('從臥室出發！走到大門出門'));
 });
+const TEST = new URLSearchParams(location.search).get('test');
+if (TEST === 'roof' || TEST === 'roof-free') setTimeout(() => {
+  started = true; document.getElementById('title').style.display = 'none';
+  if (TOUCH) document.getElementById('touch').classList.add('on');
+  enterHome(ROOF_START[0], ROOF_START[1]);
+  if (TEST === 'roof') { stage = 3; for (const id of ['hua', 'hua2', 'fu', 'ju']) addFollower(id, player.x, player.y, 0); setTimeout(homeScene, 900); }
+  else { setUmb(true); toast('到頂樓了'); }
+}, 300);
 
 /* ---------- 對話 ---------- */
 const dlgEl = document.getElementById('dlg'), whoEl = dlgEl.querySelector('.who'), txtEl = dlgEl.querySelector('.txt');
@@ -2762,7 +2790,11 @@ function update(dt) {
       if (score(other) > score(cam.off) + .2) cam.off = other;
     }
   }
-  if (HOME.on) { const sky = onRoof(); if (HOME.sky !== sky) { HOME.sky = sky; window.__farGround.visible = !sky; scene.background = new THREE.Color(sky ? '#cfd8e0' : '#3a2c22'); scene.fog.color.set(sky ? '#dcdcd6' : '#3a2c22'); } }
+  if (HOME.on) { const sky = onRoof(); if (HOME.sky !== sky) { HOME.sky = sky; window.__farGround.visible = !sky; setDusk(sky); scene.background = new THREE.Color(sky ? '#eab08e' : '#3a2c22'); scene.fog.color.set(sky ? '#e6b49a' : '#3a2c22'); } }
+  if (HOME.on && HOME.umb && HOME.umb.on) {   // 小貓走到傘下面時，傘面變透明，才看得到自己
+    const u = HOME.umb, under = Math.hypot(player.x - HX - u.x, player.y - HZ - u.z) < u.r, k = Math.min(1, dt * 6);
+    for (const m of u.mats) m.opacity += ((under ? .5 : .95) - m.opacity) * k;
+  }
   const yawT = FAC.on ? 0 : HOME.on ? cam.base - .42 : cam.base + cam.off;   // 家裡：鏡頭稍微偏右，看得到臨街的大窗和窗外的街景
   cam.yaw += (yawT - cam.yaw) * Math.min(1, dt * 2.5);
   cam.dist += (cam.distT - cam.dist) * Math.min(1, dt * 6);
@@ -2934,7 +2966,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { setUmb, setDusk, ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
