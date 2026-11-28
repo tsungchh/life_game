@@ -1085,12 +1085,16 @@ class Cat3D {
       this.legs[0].rotation.z = this.legs[1].rotation.z = 1.25 * stretch; this.legs[0].scale.y = this.legs[1].scale.y = 1 + .15 * stretch;
       this.legs[2].rotation.z = this.legs[3].rotation.z = -.12 * stretch;
     }
-    if (belly) {   // 翻肚：四隻腳在空中輕輕划
-      this.legs[0].rotation.z = .9 + Math.sin(t * 2.6) * .3; this.legs[1].rotation.z = .7 + Math.sin(t * 2.6 + 1) * .3;
-      this.legs[2].rotation.z = -.5 + Math.sin(t * 2.2 + 2) * .25; this.legs[3].rotation.z = -.7 + Math.sin(t * 2.2 + 3) * .25;
+    if (belly) {   // 翻肚（側躺露肚子）：前腳一起往前伸直、後腳往後伸直，偶爾動一下
+      const w = Math.max(0, Math.sin(t * .9)) ** 6 * .25;
+      this.legs[0].rotation.z = 1.35 + w; this.legs[1].rotation.z = 1.15 + w * .6;
+      this.legs[2].rotation.z = -1.2 - w * .5; this.legs[3].rotation.z = -1.0;
     }
-    this.roll = (this.roll || 0) + ((belly ? 2.75 : 0) - (this.roll || 0)) * Math.min(1, dt * 5);
-    this.root.rotation.x = this.roll; this.root.position.y = Math.sin(Math.min(this.roll, 1.57)) * .3 * k + (this.roll > 1.57 ? (this.roll - 1.57) / 1.18 * .32 * k : 0);
+    if (belly && (this.roll || 0) < .02) this.rollDir = this.g.worldToLocal(_camLocal.copy(camera.position)).z > 0 ? -1 : 1;   // 往鏡頭那邊翻，讓肚子朝著鏡頭
+    this.roll = (this.roll || 0) + ((belly ? 2.0 : 0) - (this.roll || 0)) * Math.min(1, dt * 5);
+    const rd = this.rollDir || 1;
+    this.root.rotation.x = this.roll * rd; this.root.position.y = 0;
+    const bq = Math.min(1, this.roll / 2.0);   // 翻肚的程度 0~1
     if (scratch && !moving) {   // 站起來抓樹
       rz = 1.1; ty = .3; this.legs[0].rotation.z = Math.sin(t * 16) * .5 - .2; this.legs[1].rotation.z = -Math.sin(t * 16) * .5 - .2;
     }
@@ -1108,13 +1112,18 @@ class Cat3D {
     T.position.y = this.ty + (moving ? Math.abs(Math.sin(t * 13)) * .025 : 0);
     this.root.scale.set(k * sx, k * sy, k * sx);
     // 尾巴擺動、呼吸、眨眼、偶爾轉頭
-    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : belly ? 3.5 : 2.2) - i * .6) * (.12 + i * .03) * (belly ? 1.8 : 1); if (i) s.rotation.z = hiss || stretch > .3 ? -.02 : sneak ? -.3 : -.18 - (sit ? .08 : 0); });
+    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : belly ? 1.2 : 2.2) - i * .6) * (.12 + i * .03) * (belly ? .6 : 1); if (i) s.rotation.z = hiss || stretch > .3 ? -.02 : sneak ? -.3 : belly ? -.05 : -.18 - (sit ? .08 : 0); });
     const blink = (t % 3.9) < .13 ? .1 : 1; this.eyes.forEach(E => { E.scale.y = blink; });
-    this.head.rotation.y = moving ? 0 : belly ? .5 + Math.sin(t * .8) * .2 : Math.sin(t * .5) * .25;
-    this.head.rotation.z = stretch * .35;
-    if (this.roll > .05) {   // 翻肚時整隻貓抬起來，最低的地方（頭、尾巴）剛好貼著地板
-      this.g.updateMatrixWorld(true); const lo = (_bellyBox.setFromObject(this.root).min.y - this.g.position.y);
-      if (lo < .02 * k) this.root.position.y += .02 * k - lo;
+    this.head.rotation.y = moving ? 0 : belly ? .15 + Math.sin(t * .4) * .06 : Math.sin(t * .5) * .25;
+    this.head.rotation.z = stretch * .35 + bq * .15;   // 翻肚：下巴微微抬
+    this.head.rotation.x = -bq * .55 * rd;                   // 翻肚：臉頰貼在地上
+    this.head.position.y = .3 - bq * .3; this.head.position.x = .76 + bq * .08;   // 頭跟身體排成一直線
+    this.tail[0].rotation.z = 2.1 + bq * .95;            // 翻肚：尾巴往後平放
+    if (this.roll > .05) {   // 翻肚時：身體（不算尾巴）最低的地方剛好貼著地板
+      this.root.position.y = 0; this.g.updateMatrixWorld(true);
+      _bellyBox.makeEmpty();
+      for (const c of this.torso.children) if (c !== this.tail[0]) _bellyBox.expandByObject(c);
+      this.root.position.y = .01 * k - (_bellyBox.min.y - this.g.position.y);
     }
   }
   place(x, y, h, g = 0) {
@@ -1202,7 +1211,7 @@ class Pigeon3D {
 const player = { x: 0, y: 0, h: 0, g: 0, vz: 0, ang: 0, angT: 0, moving: false, idle: 0, jump: null, pal: 'mu', name: '小姆', t: 0 };
 { const p = walkPt(L.home.s, L.home.x, 2.2); player.x = p[0]; player.y = p[1]; player.ang = player.angT = angOf(-L.home.s.f[0], -L.home.s.f[1]); }
 let pCat = new Cat3D('mu');
-const _bellyBox = new THREE.Box3();
+const _bellyBox = new THREE.Box3(), _camLocal = new THREE.Vector3();
 const PLAYER_IDLE = { s0: 4.5, b0: 9.5 };              // 不動 4.5 秒伸懶腰，9.5 秒翻肚
 const NPC_IDLE = { s0: 8, b0: 17, cyc: 32, blen: 9 };  // 路邊的貓：輪流伸懶腰、翻肚
 function setPlayerPal(pal) { pCat.hide(); pCat = new Cat3D(pal); player.pal = pal; }
@@ -2343,6 +2352,19 @@ addEventListener('wheel', e => { if (started) { e.preventDefault(); zoomBy(Math.
   const up = e => { pts.delete(e.pointerId); d0 = 0; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
+// 手機：左上角由上往下排（位置 → 目標 → 縮放 → 語言），右邊留給小地圖
+function layoutTouchHud() {
+  const miniW = mini.style.display === 'none' ? 0 : 150;
+  infoEl.style.whiteSpace = 'normal'; infoEl.style.maxWidth = `calc(100vw - ${miniW + 24}px)`;
+  let y = infoEl.getBoundingClientRect().bottom + 6;
+  Object.assign(objEl.style, { top: y + 'px', bottom: 'auto', left: 'calc(10px + env(safe-area-inset-left))', right: (miniW + 10) + 'px', transform: 'none', textAlign: 'left', maxWidth: 'none', boxSizing: 'border-box' });
+  y = objEl.style.display === 'none' || !objEl.textContent ? y : objEl.getBoundingClientRect().bottom + 8;
+  const zi = document.getElementById('bZi'), zo = document.getElementById('bZo'), lg = document.getElementById('bLang');
+  zi.style.top = zo.style.top = y + 'px';
+  lg.style.top = (zi.getBoundingClientRect().bottom + 8) + 'px'; lg.style.bottom = 'auto';
+  const q = Math.max(220, zi.getBoundingClientRect().bottom + 8, mini.style.display === 'none' ? 0 : 220);
+  document.getElementById('bQ').style.top = document.getElementById('bE').style.top = q + 'px';
+}
 // 觸控按鈕
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (TOUCH) {
@@ -2629,8 +2651,8 @@ function render() {
     whoEl.textContent = tr(who); whoEl.style.background = SPEAKER_COLOR[who] || '#5a3a28';
     txtEl.textContent = text.slice(0, Math.floor(dlg.chars));
   }
-  infoEl.style.visibility = objEl.style.visibility = TOUCH && dlg ? 'hidden' : 'visible';
-  if (frame % 10 === 1) { infoEl.innerHTML = whereText(); mini.style.display = HOME.on || FAC.on ? 'none' : 'block'; drawMini(); }
+  infoEl.style.visibility = objEl.style.visibility = TOUCH && (dlg || capT > 0) ? 'hidden' : 'visible';   // 手機：對話、劇情字幕出現時先藏起來
+  if (frame % 10 === 1) { infoEl.innerHTML = whereText(); mini.style.display = HOME.on || FAC.on ? 'none' : 'block'; drawMini(); if (TOUCH) layoutTouchHud(); }
 }
 // 現在在哪條街、在哪兩個路口之間
 function whereText() {
