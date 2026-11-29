@@ -1317,13 +1317,13 @@ const HPARTS = [[31.4, 6.2], [44.2, 6.2]];   // 走廊兩端的隔間牆（從�
 const HOME_START = [hxl(45.4), ft(4.6)];     // 小姆的貓抓碗旁邊
 const HOME_DOOR_IN = [hxl(20.4), ft(1.6)];   // 大門（餐廳）
 const RZ0 = 90;                              // 頂樓放在家裡座標 z = 90 公尺的地方
-const ROOF_DOOR = [ft(22.6), RZ0 + ft(15.7)];   // 頂樓的 EXIT 門（下樓）
-const ROOF_START = [ft(10), RZ0 + ft(18)];      // 從隔壁屋頂跳回來的地方
+const ROOF_DOOR = [ft(30.6), RZ0 + ft(21.7)];   // 頂樓的 EXIT 門（下樓）
+const ROOF_START = [ft(14), RZ0 + ft(25)];      // 從隔壁屋頂跳回來的地方
 const onRoof = () => HOME.on && player.y - HZ > RZ0 - 5;
 const HROOMS = [[0, '客廳'], [15.2, '餐廳'], [21.4, '廚房'], [31.4, '走廊'], [44.2, '主臥室']];
 const homeRoom = (x, z = 1) => { if (z > (RZ0 - 5) / HS) return '頂樓'; const L = 57 - x / HS; if (L < 15 && z < 0) return '書房角落'; let n = '客廳'; for (const [l, nm] of HROOMS) if (L >= l) n = nm; return n; };
 function homeWalk(x, z) {
-  if (z > RZ0 - 5) { const fx = x / HS, fz = (z - RZ0) / HS; return fx > -.8 && fz > -.8 && fz < 24.6 && fx < (fz < 9.2 ? 19.6 : 23.3) && (fx > .2 || fz < 24.2); }   // 頂樓（女兒牆上也能站）
+  if (z > RZ0 - 5) { const fx = x / HS, fz = (z - RZ0) / HS; return fx > -.8 && fz > -.8 && fz < 34.6 && fx < (fz < 9.2 ? 27.6 : 31.3) && (fx > .2 || fz < 34.2); }   // 頂樓（女兒牆上也能站）
   const L = 57 - x / HS, zf = z / HS;
   if (L < .8 || L > 56.2 || zf > 11.4) return false;
   if (zf < (L < 14.4 ? .8 - STUDY : .8)) return false;
@@ -1337,7 +1337,8 @@ const homeBlocked = (x, z, h) => HPL.some(P => !P.float && h < P.h - .3 && inP(P
    座標：英尺，x 從西邊女兒牆往東，z 從北邊女兒牆往南（鏡頭在南邊） */
 function buildRoof(g) {
   const M = col => cutaway(new THREE.MeshLambertMaterial({ color: col }));
-  const X = fx => ft(fx), Z = fz => RZ0 + ft(fz);
+  let OX = 0, OZ = 0; const at = (x, z) => { OX = x; OZ = z; };   // 頂樓放大：每一區整塊往外移，家具大小不變
+  const X = fx => ft(fx + OX), Z = fz => RZ0 + ft(fz + OZ);
   const B = (x0, z0, w, d, h, col, y0 = 0, plat, float) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ft(w), ft(h), ft(d)), typeof col === 'string' ? M(col) : col);
     m.position.set(X(x0 + w / 2), ft(y0 + h / 2), Z(z0 + d / 2)); m.castShadow = m.receiveShadow = true; g.add(m);
@@ -1351,31 +1352,31 @@ function buildRoof(g) {
 
   // 地磚：大片深灰色的方磚
   const paver = tex(c => { c.fillStyle = '#5c5c5e'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},.06)`; c.fillRect(Math.random() * 64, Math.random() * 64, 2, 2); } c.fillStyle = '#3e3e40'; c.fillRect(0, 0, 64, 2); c.fillRect(0, 0, 2, 64); }, 15, 12);
-  P(0, 0, 30, 24, paver, 0);
+  P(0, 0, 42, 35, paver, 0);
   // 樓下的街道（很遠很低）和對面的屋頂
-  { const m = new THREE.Mesh(new THREE.PlaneGeometry(96, 96), new THREE.MeshLambertMaterial({ color: '#6e665e' })); m.rotation.x = -Math.PI / 2; m.position.set(X(15), ft(-36), Z(12)); g.add(m); }
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), new THREE.MeshLambertMaterial({ color: '#6e665e' })); m.rotation.x = -Math.PI / 2; m.position.set(X(21), ft(-36), Z(17)); g.add(m); }
   { const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c8d8e8', emissiveIntensity: .5 }), r = rng(9);
     for (const [x, z, y, k] of [[-80, -70, -10, 1.3], [90, -80, -4, 1.1], [-110, 30, -18, 1.4], [120, 40, -12, 1.2], [20, -120, -2, 1.5], [-40, 110, -24, 1], [70, 120, -20, 1.2]])
       for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(SPH, cm); const s2 = ft((5 + r() * 5) * k); m.scale.set(s2 * 1.5, s2 * .7, s2); m.position.set(X(x + (r() - .5) * 18 * k), ft(y + r() * 3), Z(z + (r() - .5) * 8 * k)); g.add(m); } }
   const r = rng(77);
-  for (const [x0, z0, w, d, top, col] of [[-30, -40, 22, 30, -8, '#d8cdb8'], [-4, -36, 16, 26, -5, '#e8e2d6'], [14, -46, 20, 34, -10, '#b86a4a'], [36, -38, 18, 30, -3, '#cfc7b8'], [-34, -6, 26, 22, -10, '#a85c44'], [-34, 18, 26, 24, -6, '#ddd2bc'], [36, 0, 22, 40, -2, '#2c2c30']]) {
+  for (const [x0, z0, w, d, top, col] of [[-30, -40, 22, 30, -8, '#d8cdb8'], [-4, -36, 18, 26, -5, '#e8e2d6'], [18, -46, 24, 34, -10, '#b86a4a'], [48, -38, 18, 30, -3, '#cfc7b8'], [-34, -6, 26, 26, -10, '#a85c44'], [-34, 24, 26, 26, -6, '#ddd2bc'], [48, 0, 22, 48, -2, '#2c2c30']]) {
     B(x0, z0, w, d, top + 36, col, -36);
     B(x0, z0, w, .8, 1.2, '#8a8070', top);   // 女兒牆
     if (r() < .7) { C(x0 + w * .3, z0 + d * .4, 2.2, 4, '#8a6a4a', top + 2); C(x0 + w * .3, z0 + d * .4, 2.4, 1.5, '#6a4a34', top + 6, 12, .3); for (const [a, b] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) B(x0 + w * .3 + a - .15, z0 + d * .4 + b - .15, .3, .3, 2, '#3a3a3a', top); }   // 水塔
     for (let i = 0; i < 3; i++) B(x0 + 2 + r() * (w - 6), z0 + 2 + r() * (d - 6), 2.5, 2, 1.6, '#c8c8c4', top);   // 冷氣
   }
   // 秋天的行道樹（從樓下長上來的樹冠）
-  for (const [x, z, s, col] of [[-12, 8, 1.1, '#d98a3a'], [-16, 20, 1.3, '#c8642e'], [-8, -14, 1, '#e0a840'], [8, -18, 1.2, '#b8762e'], [26, -20, .9, '#d0903a']]) {
+  for (const [x, z, s, col] of [[-12, 8, 1.1, '#d98a3a'], [-16, 28, 1.3, '#c8642e'], [-8, -14, 1, '#e0a840'], [10, -18, 1.2, '#b8762e'], [34, -20, .9, '#d0903a']]) {
     for (const [a, b, c, k] of [[0, 0, 0, 1], [3, -1, 2, .8], [-3, -.6, -2, .85], [1, 1.2, -3, .7]]) S(x + a * s, z + c * s, -12 + b * s * 2, 4.4 * s * k, 3.4 * s * k, 4.4 * s * k, col);
   }
 
-  B(-1, -4, 33, 29, 35.9, '#b8a690', -36);   // 小姆家這棟樓的外牆（往下到街上）
+  B(-1, -4, 45, 40, 35.9, '#b8a690', -36);   // 小姆家這棟樓的外牆（往下到街上）
   // 女兒牆：西邊和北邊（灰白色、上面有深灰的壓頂），南邊低低的一道
   const stucco = M('#cfccc6'), cap = M('#4a4a4c');
-  B(-1, -1, 1, 25.8, 3.6, stucco); B(-1.3, -1, 1.6, 25.8, .35, cap, 3.6);
-  B(0, -1, 20, 1, 3.6, stucco); B(0, -1.3, 20, 1.6, .35, cap, 3.6);
-  B(0, 24, 24, .8, 1.2, stucco);
-  HPL.push({ x0: X(-1.3), x1: X(.3), z0: Z(-1.3), z1: Z(24.8), h: ft(3.95) }, { x0: X(-1), x1: X(20), z0: Z(-1.3), z1: Z(.3), h: ft(3.95) }, { x0: X(0), x1: X(24), z0: Z(23.9), z1: Z(24.9), h: ft(1.2) });   // 女兒牆：瞭望台
+  B(-1, -1, 1, 35.8, 3.6, stucco); B(-1.3, -1, 1.6, 35.8, .35, cap, 3.6);
+  B(0, -1, 28, 1, 3.6, stucco); B(0, -1.3, 28, 1.6, .35, cap, 3.6);
+  B(0, 34, 32, .8, 1.2, stucco);
+  HPL.push({ x0: X(-1.3), x1: X(.3), z0: Z(-1.3), z1: Z(34.8), h: ft(3.95) }, { x0: X(-1), x1: X(28), z0: Z(-1.3), z1: Z(.3), h: ft(3.95) }, { x0: X(0), x1: X(32), z0: Z(33.9), z1: Z(34.9), h: ft(1.2) });   // 女兒牆：瞭望台
   // 樓梯間：黑色直條的金屬牆（北邊高的一段、東南邊放 EXIT 門的一段）
   const seam = tex(c => { c.fillStyle = '#2a2c30'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#3c3f44'; c.fillRect(0, 0, 3, 64); c.fillStyle = '#1c1d20'; c.fillRect(3, 0, 1, 64); }, 1, 1);
   const bulk = (x0, z0, w, d, h) => {
@@ -1383,17 +1384,18 @@ function buildRoof(g) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ft(w), ft(h), ft(d)), mats); m.position.set(X(x0 + w / 2), ft(h / 2), Z(z0 + d / 2)); m.castShadow = m.receiveShadow = true; g.add(m);
     B(x0 - .2, z0 - .2, w + .4, d + .4, .4, '#3a3c40', h);
   };
-  bulk(20, -4, 12, 13, 14); bulk(24, 9, 8, 15, 11);
+  at(8, 0); bulk(20, -4, 12, 13, 14); bulk(24, 9, 8, 25.6, 11);
   B(26, -2, 3, 3, 5, '#e8e8e4', 14.4); for (let i = 0; i < 5; i++) B(25.9, -1.6 + i * .5, .1, .3, 4.4, '#bdbdb8', 14.7);   // 屋頂上的白色機器
-  for (const z of [10.5, 12]) { B(23.9, z, .15, .15, 7, '#9a9a9a', 11); }   // 鐵梯
+  at(8, 6); for (const z of [10.5, 12]) { B(23.9, z, .15, .15, 7, '#9a9a9a', 11); }   // 鐵梯
   for (let y = 11.5; y < 18; y += 1) B(23.9, 10.5, .12, 1.6, .12, '#9a9a9a', y);
   // EXIT 門、紅色的 EXIT 燈、兩盞投射燈
   B(23.6, 14, .5, 3.4, 7.2, '#1a1a1c'); B(23.5, 16.6, .2, .3, .3, '#9a9a9a', 3.4);
   { const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 32; const c = c2.getContext('2d'); c.fillStyle = '#f4f0e8'; c.fillRect(0, 0, 64, 32); c.fillStyle = '#d62a20'; c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.fillText('EXIT', 32, 24); const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(2), ft(1)), new THREE.MeshBasicMaterial({ map: t })); m.rotation.y = -Math.PI / 2; m.position.set(X(23.5), ft(8.2), Z(15.7)); g.add(m); }
-  for (const [x, z, y] of [[23.6, 14.4, 8.6], [23.6, 17, 8.6], [19.9, 3.5, 7.5]]) { S(x - .3, z, y, .45, .3, .3, '#d8d8d4'); }
+  for (const [x, z, y] of [[23.6, 14.4, 8.6], [23.6, 17, 8.6], [19.9, -2.5, 7.5]]) { S(x - .3, z, y, .45, .3, .3, '#d8d8d4'); }
   const exitL = new THREE.PointLight('#ff6a50', 2, 6, 2); exitL.position.set(X(22.5), ft(8), Z(15.7)); g.add(exitL);
 
+  at(0, 0);
   // 西北角：木頭貓籠（細鐵網、裡面有木板和白色的貓屋）
   const wood = M('#9a5a32'), mesh = cutaway(new THREE.MeshLambertMaterial({ color: '#4a4a46', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false }));
   for (const [x, z] of [[1, 1], [7.5, 1], [1, 5.5], [7.5, 5.5], [4.2, 5.5]]) B(x - .2, z - .2, .4, .4, 8.5, wood);
@@ -1412,11 +1414,14 @@ function buildRoof(g) {
     const sc = new THREE.Mesh(new THREE.BoxGeometry(ft(.02), ft(5.6), ft(2.6)), mesh); sc.position.set(0, ft(3.2), ft(1.5)); d.add(sc); }
 
   // 西南角：兩個黑色的收納箱（紅色把手）
+  at(0, 9.6);
   for (const z0 of [14.5, 18.8]) { B(.8, z0, 3, 3.9, 2.2, '#2a2a2c', 0, true); for (let i = 1; i < 4; i++) B(.75, z0 + i, 3.1, .08, .06, '#1a1a1c', 2.2); B(3.75, z0 + 1.4, .15, 1.1, .4, '#d03a3a', 1.6); }
   // 雪鏟
+  at(0, 8);
   B(5, 13, .2, 5, .2, '#d8d8d8', .15); B(4.4, 12.4, 1.4, .8, .1, '#4aa0d8', .1);
 
   // 柚木桌（白白舊舊的木條、黑色鐵腳）＋四張灰色椅子
+  at(4.6, 4.3);
   for (let i = 0; i < 10; i++) B(9 + i * .52, 9, .46, 3.4, .15, i % 3 ? '#b8865a' : '#c8a07a', 2.45);
   B(9, 9, 5.2, 3.4, .1, '#2a2a2a', 2.35); HPL.push({ x0: X(9), x1: X(14.2), z0: Z(9), z1: Z(12.4), h: ft(2.6) });
   for (const [x, z] of [[9.1, 9.1], [14, 9.1], [9.1, 12.2], [14, 12.2]]) B(x, z, .12, .12, 2.35, '#1a1a1a');
@@ -1431,14 +1436,16 @@ function buildRoof(g) {
   // 掉在地上的綠色防水布
   for (const [a, b, c, d] of [[12, 12.6, 2.2, 1.4], [11.2, 13.2, 1.2, .9], [12.9, 12, 1, .8]]) S(a, b, .15, c, .35 + d * .1, d, '#3a7a5a');
   // 深藍色的塑膠躺椅
+  at(4.6, 1.9);
   B(10.5, 3.5, 2.4, 2.6, .3, '#26324a', 1.3, true); B(10.5, 3.3, 2.4, .4, 3, '#26324a', 1.3); for (const x of [10.4, 12.8]) B(x, 3.5, .3, 2.6, .3, '#26324a', 2.2);
   B(10.6, 3.6, .3, .3, 1.3, '#26324a'); B(12.6, 3.6, .3, .3, 1.3, '#26324a'); B(10.6, 5.7, .3, .3, 1.3, '#26324a'); B(12.6, 5.7, .3, .3, 1.3, '#26324a');
 
   // 沙發角落：木頭地板、人工草皮
+  at(8, 0);
   const deck = tex(c => { c.fillStyle = '#7a4a30'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#6e4028' : '#845234'; c.fillRect(i * 16 + 1, j * 16 + 1, 14, 14); c.fillStyle = 'rgba(0,0,0,.15)'; for (let k = 0; k < 3; k++) c.fillRect((i + j) % 2 ? i * 16 + 1 : i * 16 + 4 + k * 4, (i + j) % 2 ? j * 16 + 4 + k * 4 : j * 16 + 1, (i + j) % 2 ? 14 : 1, (i + j) % 2 ? 1 : 14); } }, 2, 2);
   P(13, 0, 7, 8, deck, .03);
   const turf = tex(c => { c.fillStyle = '#5a9a3a'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 400; i++) { c.fillStyle = Math.random() < .5 ? '#6aae48' : '#4a8a30'; c.fillRect(Math.random() * 64, Math.random() * 64, 1, 3); } }, 4, 1);
-  P(8, 8, 12, 1.6, turf, .035);
+  at(0, 0); P(13, 8, 15, 1.6, turf, .035); at(8, 0);
   // 藤編沙發（灰色坐墊）
   const wick = M('#6b5a48'), cush = '#c9c6c0';
   B(12.6, .4, 4.6, 2.8, 1.2, wick, .4); for (const [x, z] of [[12.7, .5], [17, .5], [12.7, 3], [17, 3]]) B(x, z, .2, .2, .4, '#c8a878');
@@ -1456,10 +1463,11 @@ function buildRoof(g) {
   C(14.8, 4.4, .45, .7, '#e8e4dc', 1.95, 12, .35); for (let i = 0; i < 4; i++) S(14.8 + (i - 1.5) * .25, 4.4, 3 + i * .3, .2, .3, .2, '#d8c040');
   // 陶盆和光禿禿的小樹
   const pot = (x, z, s, tree) => { HPL.push({ x0: X(x - s), x1: X(x + s), z0: Z(z - s), z1: Z(z + s), h: ft(1.45 * s) }); C(x, z, .8 * s, 1.4 * s, '#c87850', 0, 14, 1 * s); C(x, z, .85 * s, .05, '#3a2a1a', 1.4 * s, 14); if (tree) { const tr = [[0, 1.4 * s, 0]]; const twig = (x0, y0, z0, dx, dy, dz, n) => { const L = Math.hypot(dx, dy, dz); const m = new THREE.Mesh(CYL, M('#6a4030')); m.scale.set(ft(.05 + n * .03), ft(L), ft(.05 + n * .03)); m.position.set(X(x + x0 + dx / 2), ft(y0 + dy / 2), Z(z + z0 + dz / 2)); m.lookAt(X(x + x0 + dx), ft(y0 + dy), Z(z + z0 + dz)); m.rotateX(Math.PI / 2); g.add(m); if (n > 0) for (const k of [-1, 1]) twig(x0 + dx, y0 + dy, z0 + dz, dx * .5 + k * .9 * s, dy * .7, dz * .5 + k * .5 * s * (r() - .5) * 2, n - 1); }; twig(0, 1.4 * s, 0, 0, 3 * s, 0, 3); } };
-  pot(18.9, 5.8, 1.1, true); B(19.85, 6.4, .15, .4, .4, '#9a9a9a', 1.6); pot(19, 21.8, .9, true); pot(7.5, 22.8, .7); pot(11, 22.6, .8, true); pot(9, 23, .5);
+  pot(18.9, 5.8, 1.1, true); B(19.85, 6.4, .15, .4, .4, '#9a9a9a', 1.6); at(0, 0); pot(26.6, 31.6, .9, true); pot(10.5, 32.6, .7); pot(15.4, 32.4, .8, true); pot(12.6, 32.8, .5); at(8, 0);
   // 綠色水管
   for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(ft(.9 + i * .06), ft(.07), 6, 20), M('#3aa84a')); m.rotation.x = -Math.PI / 2; m.position.set(X(18.6 + i * .06), ft(.1 + i * .07), Z(7.9)); g.add(m); }
   // 懸臂陽傘：黑色底座、木頭桿子、收起來的深藍色傘布
+  at(8, 6);
   B(19.5, 11, 3, 3, .6, '#2a2a2c', 0, true); C(21, 12.5, .25, 12, '#b0603a', .6, 10); HPL.push({ x0: X(20.6), x1: X(21.4), z0: Z(12.1), z1: Z(12.9), h: ft(12) });
   { const n0 = g.children.length;
     B(19, 12.3, 2, .4, .4, '#b0603a', 12.2);
@@ -1468,7 +1476,7 @@ function buildRoof(g) {
     const shut = new THREE.Group(); for (const m of g.children.slice(n0)) shut.add(m); g.add(shut);
     // 打開的傘：懸臂伸到柚木桌上面，深藍色的八角傘面
     const open = new THREE.Group(); open.visible = false; g.add(open);
-    const cx = 11.8, cz = 10.8, top = 9.4, R = 5.4;
+    const cx = 8.4, cz = 9.1, top = 9.4, R = 5.4;   // 桌子上面（扣掉這一區的位移）
     const umbM = new THREE.MeshLambertMaterial({ color: '#283a66', side: THREE.DoubleSide, transparent: true, opacity: .95 });
     const cone = new THREE.Mesh(new THREE.ConeGeometry(ft(R), ft(1.5), 8, 1, true), umbM); cone.position.set(X(cx), ft(top - .75), Z(cz)); cone.castShadow = true; open.add(cone);
     const rimM = new THREE.MeshLambertMaterial({ color: '#c8a060', transparent: true, opacity: .95 });
@@ -1480,9 +1488,11 @@ function buildRoof(g) {
     HOME.umb = { shut, open, mats: [umbM, rimM], x: X(cx), z: Z(cz), r: ft(R + .4), on: false };
   }
   // 白色的大塑膠箱
+  at(6.5, 6.3);
   const binM = cutaway(new THREE.MeshLambertMaterial({ color: '#f2f2f0', transparent: true, opacity: .85 }));
   B(15.2, 14.6, 3.2, 2.2, 1.7, binM, 0, true); B(15.6, 15, 2.4, 1.4, .5, '#3a2a1e', .2);   // 裡面是土：胖橘的私人沙灘
   // 灰色的木條隔板（像兩扇打開的門），掛著串燈
+  at(8, 6);
   const slat = M('#6a6a6c'), slat2 = M('#9a9a98');
   const screen = (x, z0, len, rot = 0) => {
     const s = new THREE.Group(); s.position.set(X(x), 0, Z(z0)); s.rotation.y = rot; g.add(s);
@@ -1493,10 +1503,12 @@ function buildRoof(g) {
   HPL.push({ x0: X(21.2), x1: X(22), z0: Z(9), z1: Z(13.6), h: ft(7) }, { x0: X(21.2), x1: X(22), z0: Z(17.6), z1: Z(23.8), h: ft(7) });
   const bulb = new THREE.MeshBasicMaterial({ color: '#ffd98a' });
   const strand = (a, b, n, sag) => { for (let i = 0; i <= n; i++) { const t = i / n, m = new THREE.Mesh(SPH_LO, bulb); m.scale.set(ft(.13), ft(.17), ft(.13)); m.position.set(X(a[0] + (b[0] - a[0]) * t), ft(a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag), Z(a[2] + (b[2] - a[2]) * t)); g.add(m); } };
-  strand([21.4, 6.8, 9.1], [21.4, 6.8, 13.5], 8, .6); strand([21.4, 6.8, 9.1], [19.6, 7.4, 3.5], 9, .8); strand([17.6, 12.4, 12.5], [21.4, 6.8, 9.1], 7, .5);   // 串燈
-  for (const [x, z] of [[21, 11], [19.5, 6], [18, 11.5]]) { const l = new THREE.PointLight('#ffc070', 1, 9, 1.6); l.position.set(X(x), ft(6), Z(z)); g.add(l); }
+  at(8, 0); strand([21.4, 6.8, 15.1], [21.4, 6.8, 19.5], 8, .6); strand([21.4, 6.8, 15.1], [19.6, 7.4, 3.5], 9, .8); strand([19, 12.4, 18.5], [21.4, 6.8, 15.1], 7, .5);   // 串燈
+  for (const [x, z] of [[21, 17], [19.5, 6], [18, 17.5]]) { const l = new THREE.PointLight('#ffc070', 1, 9, 1.6); l.position.set(X(x), ft(6), Z(z)); g.add(l); }
+  at(0, 0);
   // 地上的落葉
-  for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.18), 5), M(PICK(['#c86a2a', '#e0a040', '#a84a24'], r))); m.rotation.x = -Math.PI / 2; m.position.set(X(1 + r() * 20), .04, Z(1 + r() * 22)); g.add(m); }
+  for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.18), 5), M(PICK(['#c86a2a', '#e0a040', '#a84a24'], r))); m.rotation.x = -Math.PI / 2; m.position.set(X(1 + r() * 28), .04, Z(1 + r() * 32)); g.add(m); }
+  at(1.5, 4.4);
   // 地上的粉筆地圖：大家用爪子畫的 Williamsburg（Metropolitan Ave 被老鼠佔領、南邊是牛牛的地盤、問號是芙蕾雅最後出現的地方）
   { const c2 = document.createElement('canvas'); c2.width = 256; c2.height = 192; const c = c2.getContext('2d'); c.strokeStyle = 'rgba(245,240,225,.85)'; c.fillStyle = 'rgba(245,240,225,.85)'; c.lineWidth = 5; c.lineCap = 'round';
     c.beginPath(); c.moveTo(70, 10); c.lineTo(70, 182); c.moveTo(10, 40); c.lineTo(246, 40); c.stroke();   // Lorimer St、Skillman Ave
@@ -1874,16 +1886,16 @@ const SPOTS = [
   { pos: () => [HX + ROOF_DOOR[0], HZ + ROOF_DOOR[1]], label: '下樓', show: () => onRoof(), act: () => goRoof(false) },
   { pos: () => [HX + ft(2.6), HZ + RZ0 + ft(4.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "以前是我一個人的籠子，現在是大家的總部。"]]) },
   { pos: () => [HX + ft(5.8), HZ + RZ0 + ft(4.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "貓屋門口是我們的寶物：瓶蓋、鴿子羽毛，還有從工廠帶回來的齒輪。"]]) },
-  { pos: () => [HX + ft(5.2), HZ + RZ0 + ft(11.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "大家用爪子畫的地圖。Metropolitan Ave 那條線……現在是老鼠的。那個問號，是芙蕾雅最後出現的地方。"]]) },
-  { pos: () => [HX + ft(4.6), HZ + RZ0 + ft(16.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑把冬天的東西收在這裡。蓋子很適合曬肚子。"]]) },
-  { pos: () => [HX + ft(6), HZ + RZ0 + ft(13.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑說下雪要用這個。下雪那天，我們還能在這裡聚會嗎？"]]) },
-  { pos: () => [HX + ft(16.8), HZ + RZ0 + ft(13.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "這個臭箱子小乖叫羅傑處理掉很久了還是一直在這裏！"]]) },
-  { pos: () => [HX + ft(17.6), HZ + RZ0 + ft(8.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "這條綠色的蛇從來不動。胖橘還是每次都繞路。"]]) },
-  { pos: () => [HX + ft(15.6), HZ + RZ0 + ft(5.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "沙發上有羅傑的毛毯，曬過太陽的味道。三花貓們可以在這裡好好養傷。"]]) },
-  { pos: () => [HX + ft(17.6), HZ + RZ0 + ft(6.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "葉子掉光了……芙蕾雅說過，樹在冬天只是在睡覺。"]]) },
-  { pos: () => [HX + ft(11.7), HZ + RZ0 + ft(6.6)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑的位子。他坐這裡看夕陽的時候，會偷偷分我鮭魚。"]]) },
-  { pos: () => [HX + ft(19), HZ + RZ0 + ft(10.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => { setUmb(!(HOME.umb && HOME.umb.on)); say([['小姆', "陽傘打開的時候，連鴿子都看不到我們。"]]); } },
-  { pos: () => [HX + ft(12), HZ + RZ0 + ft(22.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "往南看，那排紅屋頂後面就是牛牛的地盤。"]]) },
+  { pos: () => [HX + ft(6.7), HZ + RZ0 + ft(15.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "大家用爪子畫的地圖。Metropolitan Ave 那條線……現在是老鼠的。那個問號，是芙蕾雅最後出現的地方。"]]) },
+  { pos: () => [HX + ft(4.6), HZ + RZ0 + ft(26)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑把冬天的東西收在這裡。蓋子很適合曬肚子。"]]) },
+  { pos: () => [HX + ft(6), HZ + RZ0 + ft(21.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑說下雪要用這個。下雪那天，我們還能在這裡聚會嗎？"]]) },
+  { pos: () => [HX + ft(23.3), HZ + RZ0 + ft(20.1)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "這個臭箱子小乖叫羅傑處理掉很久了還是一直在這裏！"]]) },
+  { pos: () => [HX + ft(25.6), HZ + RZ0 + ft(8.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "這條綠色的蛇從來不動。胖橘還是每次都繞路。"]]) },
+  { pos: () => [HX + ft(23.6), HZ + RZ0 + ft(5.8)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "沙發上有羅傑的毛毯，曬過太陽的味道。三花貓們可以在這裡好好養傷。"]]) },
+  { pos: () => [HX + ft(25.6), HZ + RZ0 + ft(6.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "葉子掉光了……芙蕾雅說過，樹在冬天只是在睡覺。"]]) },
+  { pos: () => [HX + ft(16.3), HZ + RZ0 + ft(8.5)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "羅傑的位子。他坐這裡看夕陽的時候，會偷偷分我鮭魚。"]]) },
+  { pos: () => [HX + ft(27), HZ + RZ0 + ft(16.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => { setUmb(!(HOME.umb && HOME.umb.on)); say([['小姆', "陽傘打開的時候，連鴿子都看不到我們。"]]); } },
+  { pos: () => [HX + ft(14), HZ + RZ0 + ft(32.6)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "往南看，那排紅屋頂後面就是牛牛的地盤。"]]) },
 
 ];
 let SKY_TEX = null;
@@ -1909,8 +1921,8 @@ function goRoof(up) {
 }
 function homeScene() {
   if (onRoof()) {   // 頂樓開會：小姆站在桌上主持、阿福在陽傘底座（準備出發）、胖橘癱在草皮、三花貓姊妹窩在沙發上養傷
-    player.x = HX + ft(11.6); player.y = HZ + RZ0 + ft(10.7); player.h = ft(2.6); player.angT = player.ang = angOf(1, 0);
-    const at = { fu: [20.2, 13.5, .6], ju: [6, 8.2, 0], hua: [14, 2.2, 2.1], hua2: [18.6, 2.6, 2.8] };
+    player.x = HX + ft(16.2); player.y = HZ + RZ0 + ft(15); player.h = ft(2.6); player.angT = player.ang = angOf(1, 0);
+    const at = { fu: [28.2, 19.5, .6], ju: [7.5, 12.6, 0], hua: [22, 2.2, 2.1], hua2: [26.6, 2.6, 2.8] };
     for (const f of followers) { const q = at[f.pal]; if (q) { f.x = HX + ft(q[0]); f.y = HZ + RZ0 + ft(q[1]); f.h = ft(q[2]); f.moving = false; f.hold = true; } }
     cam.tx = player.x; cam.ty = player.y;
   }
