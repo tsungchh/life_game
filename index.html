@@ -123,7 +123,7 @@ const EN = {
   '咪咪': 'Mimi', '老鼠': 'Rat', '阿罵': 'Grandma', '旁白': 'Narrator', '提示': 'Tip', '羅傑': 'Roger', '小乖': 'Xiaoguai', '咖啡店店員': 'Barista',
   // 招牌、房間、小地圖、路障
   '小姆家': "Xiaomu's", '胖橘家': "Ginger's", '工廠廢墟': 'Old Factory', '🚧 以後再開放': '🚧 Coming later',
-  '客廳': 'Living room', '餐廳': 'Dining', '廚房': 'Kitchen', '走廊': 'Hallway', '主臥室': 'Bedroom', '書房角落': 'Study nook',
+  '客廳': 'Living room', '餐廳': 'Dining', '廚房': 'Kitchen', '走廊': 'Hallway', '主臥室': 'Master bedroom', '次臥': 'Second bedroom', '浴室': 'Bathroom', '書房角落': 'Study nook', '抓抓': 'Scratch', '好舒服～': 'Ahh, that feels good~', '爪子磨得亮亮的！': 'Claws nice and sharp!',
   '家': 'Home', '工廠': 'Factory', '店': 'Deli',
   '北': 'N', '西': 'W', '南': 'S', '東': 'E',
   // 目標
@@ -1377,25 +1377,32 @@ const CARS = [];
    ========================================================= */
 const HOME = { on: false, built: false };
 const HX = P_SL[0] + 860, HZ = P_SL[1];   // 家裡放在遠離街道的地方
-const HS = .85, HLEN = 57 * HS, HDEP = 12 * HS, HWALL = 9 * HS, STUDY = 9;   // 書房角落往後突出 9 英尺
+const HS = .85, HLEN = 60 * HS, HDEP = 18 * HS, HWALL = 9 * HS, STUDY = 9;   // 書房角落往後突出 9 英尺
 const ft = v => v * HS;
-const hxl = L => ft(57 - L);                // 英尺 L → 家裡的 x（公尺）
+const hxl = L => ft(60 - L);                // 英尺 L → 家裡的 x（公尺）
 const HPL = [];   // 家具：可以跳上去、會擋路 { x0, x1, z0, z1, h, float }（公尺）
-const HPARTS = [[31.4, 6.2], [44.2, 6.2]];   // 走廊兩端的隔間牆（從後牆往前 6.2 英尺，前面留門口）
-const HOME_START = [hxl(45.4), ft(4.6)];     // 小姆的貓抓碗旁邊
+const HWALLS = [[31.4, [[8, 18]]], [43.2, [[7.3, 18]]], [46, [[0, 2.5], [5.5, 13], [16, 18]]]];   // 到天花板的隔間牆：[L, 有牆的 z 範圍]（中間空的是門口）
+const HOME_START = [hxl(48.6), ft(14.2)];    // 小姆的貓抓碗旁邊（主臥室）
 const HOME_DOOR_IN = [hxl(20.4), ft(1.6)];   // 大門（餐廳）
 const RZ0 = 90;                              // 頂樓放在家裡座標 z = 90 公尺的地方
 const ROOF_DOOR = [ft(30.6), RZ0 + ft(21.7)];   // 頂樓的 EXIT 門（下樓）
 const ROOF_START = [ft(14), RZ0 + ft(25)];      // 從隔壁屋頂跳回來的地方
 const onRoof = () => HOME.on && player.y - HZ > RZ0 - 5;
-const HROOMS = [[0, '客廳'], [15.2, '餐廳'], [21.4, '廚房'], [31.4, '走廊'], [44.2, '主臥室']];
-const homeRoom = (x, z = 1) => { if (z > (RZ0 - 5) / HS) return '頂樓'; const L = 57 - x / HS; if (L < 15 && z < 0) return '書房角落'; let n = '客廳'; for (const [l, nm] of HROOMS) if (L >= l) n = nm; return n; };
+const homeRoom = (x, z = 1) => {
+  if (z > (RZ0 - 5) / HS) return '頂樓';
+  const L = 60 - x / HS;
+  if (L < 15 && z < 0) return '書房角落';
+  if (L >= 46) return z < 9 ? '次臥' : '主臥室';
+  if (L >= 31.4 && L < 43.2 && z > 7.5) return '浴室';
+  if (L >= 43.2 || (L >= 29.4 && z < 7.5)) return '走廊';
+  return L >= 22 ? '廚房' : L >= 15.2 ? '餐廳' : '客廳';
+};
 function homeWalk(x, z) {
   if (z > RZ0 - 5) { const fx = x / HS, fz = (z - RZ0) / HS; return fx > -.8 && fz > -.8 && fz < 34.6 && fx < (fz < 9.2 ? 27.6 : 31.3) && (fx > .2 || fz < 34.2); }   // 頂樓（女兒牆上也能站）
-  const L = 57 - x / HS, zf = z / HS;
-  if (L < .8 || L > 56.2 || zf > 11.4) return false;
+  const L = 60 - x / HS, zf = z / HS;
+  if (L < .8 || L > 59.2 || zf > 17.3) return false;
   if (zf < (L < 14.4 ? .8 - STUDY : .8)) return false;
-  for (const [Lp, d] of HPARTS) if (Math.abs(L - Lp) < .7 && zf < d + .5) return false;
+  for (const [Lw, segs] of HWALLS) if (Math.abs(L - Lw) < .75) for (const [a, b] of segs) if (zf > a - .5 && zf < b + .5) return false;
   return true;
 }
 const inP = (P, x, z, m = 0) => x > P.x0 - m && x < P.x1 + m && z > P.z0 - m && z < P.z1 + m;
@@ -1626,18 +1633,18 @@ function buildHome() {
   const books = (L0, z0, w, y, seed) => { const r = rng(seed); for (let x = L0 + .1; x < L0 + w - .15;) { const bw = .12 + r() * .14; B(x, z0, bw, .7, .7 + r() * .35, PICK(['#2a2a2a', '#c0392b', '#e8dcc0', '#2e6da4', '#7a5a3a', '#e8b04a', '#f2efe6', '#4a7a5a'], r), y); x += bw + .02; } };
   // 地板：淺色橡木（書房角落那塊也是）
   const oak = T(c => { c.fillStyle = '#d6b48a'; c.fillRect(0, 0, 64, 64); for (let y = 0; y < 64; y += 8) { c.fillStyle = y % 16 ? '#cfa97c' : '#dcbc94'; c.fillRect(0, y, 64, 7); c.fillStyle = 'rgba(120,80,40,.2)'; c.fillRect(0, y + 7, 64, 1); c.fillRect((y * 11) % 64, y, 1, 8); for (let i = 0; i < 4; i++) { c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect((y * 7 + i * 17) % 64, y + 3, 9, 1); } } }, HLEN / 3, HDEP / 3);
-  P(0, 0, 57, 12, oak, 0); P(0, -STUDY, 15, STUDY, oak, 0);
+  P(0, 0, 60, 18, oak, 0); P(0, -STUDY, 15, STUDY, oak, 0);
   { const m = new THREE.Mesh(new THREE.PlaneGeometry(160, 90), new THREE.MeshLambertMaterial({ color: '#4a3a2e' })); m.rotation.x = -Math.PI / 2; m.position.set(HLEN / 2, -.03, HDEP / 2); g.add(m); }   // 公寓外面暗暗的
   // 牆：後牆（客廳那段往後退，變成 L 型）、左邊的牆、隔間牆；前面切開；右邊是臨街的大窗
   const wall = M('#e4ddd2'), wallS = M('#d8d0c4');
-  B(15, -.5, 42, .5, 9, wall);                     // 餐廳到臥室的後牆
+  B(15, -.5, 45, .5, 9, wall);                     // 餐廳到臥室的後牆（大門、走廊這一側）
   B(0, -STUDY - .5, 15, .5, 9, wall);              // 書房角落的後牆
   B(14.75, -STUDY - .5, .5, STUDY + .5, 9, wallS); // 突出那一塊的側牆（照片左前方那面凸出來的牆）
-  B(57, -.5, .5, 12.5, 9, wallS);
-  for (const [L, d] of HPARTS) B(L - .25, 0, .5, d, 9, wallS);
-  B(0, 11.8, 57, .2, .5, '#f6f5f2');   // 前面的踢腳板
+  B(60, -.5, .5, 18.5, 9, wallS);
+  // 前面（電視、廚房這一側）的白牆：切到矮矮的，才看得到屋裡
+  B(0, 17.75, 60, .3, 3, wall); B(0, 17.7, 60, .4, .15, '#f6f5f2', 3);
   { // 臨街的大窗：黑框格子窗，捲簾收在上面，看得到外面的街景和秋天的樹
-    const z0 = -STUDY + .2, z1 = 11.8, zl = z1 - z0;
+    const z0 = -STUDY + .2, z1 = 17.6, zl = z1 - z0;
     B(-.5, z0 - .7, .5, zl + 1.2, 2.2, wallS); B(-.5, z0 - .7, .5, zl + 1.2, .5, wallS, 8.5);
     B(-.1, z0, .7, zl, .2, '#eeeae4', 2.2);
     const blk = '#1b1b1b', cols = 6;
@@ -1669,36 +1676,39 @@ function buildHome() {
       }
     }
   }
-  { const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(6), ft(5)), M('#bcd4e0')); m.rotation.y = Math.PI / 2; m.position.set(.02, ft(5), ft(6)); g.add(m); }   // 臥室的後窗
+  for (const z of [4.5, 13.5]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(4.5), ft(5)), M('#bcd4e0')); m.rotation.y = Math.PI / 2; m.position.set(.02, ft(5), ft(z)); g.add(m); B(59.85, z - 2.4, .15, 4.8, .2, '#1b1b1b', 2.4); B(59.85, z - 2.4, .15, 4.8, .2, '#1b1b1b', 7.4); B(59.8, z - 2.25, .2, 4.5, .9, '#eeeae4', 6.5); }   // 兩間臥室的窗（捲簾拉下一半）
   // ===== 客廳（照片：面向窗戶時，電視在右手邊、書房角落在左手邊）=====
-  rug(4.6, 1.2, 9.4, 9, '#e8dcc6', '#b8a080');
+  rug(4.6, 3.6, 9.4, 11, '#e8dcc6', '#b8a080');
   // 窗下的灰色釦子沙發
   B(.3, -6.8, 2.3, 8.2, 1.4, '#c9ccc8', 0, true); B(.3, -6.8, .8, 8.2, 2.6, '#bfc2be', 0, true);
   for (let z = -6; z < 1.2; z += 1.3) S(.75, z, 2.1, .07, .07, .07, '#9a9e9a');
   S(1.6, -.2, 2.1, .25, .6, .55, '#e8d0b0');                                                                                 // 狐狸抱枕
   // 米色 L 型沙發：面向電視，背對書房角落，貴妃椅朝窗戶，鋪著藍橘色的毯子
-  B(5.4, 2, 7.2, 1.7, 1.5, '#d8cdb8', 0, true); B(5.4, 1.1, 7.2, .9, 2.8, '#cfc3ac', 0, true);
-  B(12.6, 1.1, 1, 2.6, 2.3, '#cfc3ac', 0, true);
-  B(3, 1.1, 2.4, 5.9, 1.5, '#d8cdb8', 0, true); B(3, 1.1, 2.4, .9, 2.8, '#cfc3ac', 0, true);
-  B(5.6, 2.1, 3.4, 1.5, .1, '#4a3fa8', 1.5); B(6.4, 2.3, 1.4, 1.2, .11, '#e89a2a', 1.5); B(3.1, 4.2, 2.2, 2, .1, '#8a948c', 1.5);   // 毯子
-  S(10.4, 1.9, 2.3, .9, .6, .35, '#9aa29a'); S(4.2, 2.2, 2.3, .7, .5, .35, '#c9b89a');                                     // 靠枕
-  // 金色弧形落地燈（窗邊、兩張沙發之間）
-  C(2.2, 1.6, .5, .2, '#3a3a3a'); C(2.2, 1.6, .07, 7.6, '#b8902a', .2);
-  { const arc = new THREE.Mesh(new THREE.TorusGeometry(ft(1.4), ft(.07), 6, 16, Math.PI * .85), M('#b8902a')); arc.position.set(hxl(3.4), ft(7.7), ft(2.3)); arc.rotation.y = -2.2; g.add(arc);
-    const m = new THREE.Mesh(HEMI, M('#d4a62a')); m.scale.set(ft(.9), ft(.6), ft(.9)); m.rotation.x = Math.PI; m.position.set(hxl(4.4), ft(7.6), ft(3.2)); g.add(m); }
+  B(5.4, 4, 7.2, 1.7, 1.5, '#d8cdb8', 0, true); B(5.4, 3.1, 7.2, .9, 2.8, '#cfc3ac', 0, true);
+  B(12.6, 3.1, 1, 2.6, 2.3, '#cfc3ac', 0, true);
+  B(3, 3.1, 2.4, 5.9, 1.5, '#d8cdb8', 0, true); B(3, 3.1, 2.4, .9, 2.8, '#cfc3ac', 0, true);
+  B(5.6, 4.1, 3.4, 1.5, .1, '#4a3fa8', 1.5); B(6.4, 4.3, 1.4, 1.2, .11, '#e89a2a', 1.5); B(3.1, 6.2, 2.2, 2, .1, '#8a948c', 1.5);   // 毯子
+  S(10.4, 3.9, 2.3, .9, .6, .35, '#9aa29a'); S(4.2, 4.2, 2.3, .7, .5, .35, '#c9b89a');                                     // 靠枕
+  // 金色弧形落地燈：桿子立在窗邊，弧形的臂伸出去，金色燈罩吊在沙發上面
+  C(2.2, 3.4, .6, .2, '#3a3a3a'); C(2.2, 3.4, .08, 7.6, '#b8902a', .2);
+  { const pts = [[2.2, 3.4, 7.7], [2.7, 3.9, 8.8], [4.6, 4.9, 8.9], [5.9, 5.5, 7.3]].map(([L, z, y]) => new THREE.Vector3(hxl(L), ft(y), ft(z)));
+    const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, ft(.08), 6), M('#b8902a')); arm.castShadow = true; g.add(arm);
+    const sh = new THREE.Mesh(HEMI, cutaway(new THREE.MeshLambertMaterial({ color: '#d8aa30', emissive: '#5a4010', side: THREE.DoubleSide }))); sh.scale.set(ft(1.2), ft(.9), ft(1.2)); sh.position.set(hxl(5.9), ft(6.4), ft(5.5)); sh.castShadow = true; g.add(sh);
+    const bulb = new THREE.Mesh(SPH, new THREE.MeshBasicMaterial({ color: '#fff0c0' })); bulb.scale.setScalar(ft(.4)); bulb.position.set(hxl(5.9), ft(6.45), ft(5.5)); g.add(bulb);
+    const l = new THREE.PointLight('#ffd890', 7, 14, 1.6); l.position.set(hxl(5.9), ft(5.9), ft(5.5)); g.add(l); }
   // 圓形大理石茶几（木頭腳）和地上的黃色坐墊
-  C(8.2, 6.6, 1.5, .15, '#f2f0ea', 1.45, 24); for (let k = 0; k < 4; k++) { const a = k * 1.57 + .78; B(8.2 + Math.cos(a) - .1, 6.6 + Math.sin(a) - .1, .2, .2, 1.45, '#6a3e22'); }
-  HPL.push({ x0: hxl(9.7), x1: hxl(6.7), z0: ft(5.1), z1: ft(8.1), h: ft(1.6) });
-  C(6, 8.4, .9, .15, '#efe0a0', 0, 18); B(9.6, 8.2, 1.5, 1.5, .15, '#f2dc80');
+  C(8.2, 10.6, 1.5, .15, '#f2f0ea', 1.45, 24); for (let k = 0; k < 4; k++) { const a = k * 1.57 + .78; B(8.2 + Math.cos(a) - .1, 6.6 + Math.sin(a) - .1, .2, .2, 1.45, '#6a3e22'); }
+  HPL.push({ x0: hxl(9.7), x1: hxl(6.7), z0: ft(9.1), z1: ft(12.1), h: ft(1.6) });
+  C(6, 12.4, .9, .15, '#efe0a0', 0, 18); B(9.6, 12.2, 1.5, 1.5, .15, '#f2dc80');
   // 電視（在前面，面向沙發）：白色加木頭抽屜的電視櫃、電視、聲霸
-  B(6.4, 10.2, 8, 1.6, 1.7, '#f6f4f0', 0, true); B(6.7, 10.15, 2.4, .05, 1.2, '#c08a4e', .25); B(11.7, 10.15, 2.4, .05, 1.2, '#c08a4e', .25);
-  B(8, 10.9, 4.8, .2, 2.8, '#151515', 1.75); B(8.15, 10.86, 4.5, .02, 2.5, '#5a7a9a', 1.9);
-  HOME.tvLight = new THREE.PointLight('#9ad0ff', 0, 22, 1.4); HOME.tvLight.position.set(hxl(10.4), ft(3.4), ft(9.6)); g.add(HOME.tvLight); B(8.8, 10.4, 3.2, .35, .3, '#222', 1.7);
+  B(6.4, 16.2, 8, 1.6, 1.7, '#f6f4f0', 0, true); B(6.7, 16.15, 2.4, .05, 1.2, '#c08a4e', .25); B(11.7, 16.15, 2.4, .05, 1.2, '#c08a4e', .25);
+  B(8, 16.9, 4.8, .2, 2.8, '#151515', 1.75); B(8.15, 16.86, 4.5, .02, 2.5, '#5a7a9a', 1.9);
+  HOME.tvLight = new THREE.PointLight('#9ad0ff', 0, 22, 1.4); HOME.tvLight.position.set(hxl(10.4), ft(3.4), ft(15.6)); g.add(HOME.tvLight); B(8.8, 16.4, 3.2, .35, .3, '#222', 1.7);
   // 電視左邊（靠窗）：頂上有藤編貓窩的木頭貓爬架、發財樹；窗邊角落的木椅和紅色靠墊
-  C(5.2, 10.9, .28, 6.6, '#c9a46a'); C(5.2, 10.9, 1, .45, '#d8c49a', 6.6, 16, 1.2); HPL.push({ x0: hxl(6.2), x1: hxl(4.2), z0: ft(9.9), z1: ft(11.9), h: ft(7.05), float: true });
-  B(4.5, 10.2, 1.4, 1.4, 3.4, '#b08850', 0, true);
-  C(3.4, 10.4, .55, 1.1, '#a8583a'); C(3.4, 10.4, .07, 2.5, '#6a5a3a', 1.1); for (let k = 0; k < 7; k++) S(3.4 + Math.cos(k) * .6, 10.4 + Math.sin(k) * .6, 3.4 + (k % 3) * .5, .45, .3, .45, k % 2 ? '#4f8a3c' : '#6fae4f');   // 發財樹
-  B(.8, 9.6, 1.9, 1.9, 1.4, '#8a5a3a', 0, true); B(.8, 11.2, 1.9, .3, 3.3, '#6a4228'); B(.95, 9.75, 1.6, 1.4, .15, '#b0504a', 1.5);   // 木椅
+  C(5.2, 16.9, .28, 6.6, '#c9a46a'); C(5.2, 16.9, 1, .45, '#d8c49a', 6.6, 16, 1.2); HPL.push({ x0: hxl(6.2), x1: hxl(4.2), z0: ft(15.9), z1: ft(17.9), h: ft(7.05), float: true });
+  B(4.5, 16.2, 1.4, 1.4, 3.4, '#b08850', 0, true);
+  C(3.4, 16.4, .55, 1.1, '#a8583a'); C(3.4, 16.4, .07, 2.5, '#6a5a3a', 1.1); for (let k = 0; k < 7; k++) S(3.4 + Math.cos(k) * .6, 10.4 + Math.sin(k) * .6, 3.4 + (k % 3) * .5, .45, .3, .45, k % 2 ? '#4f8a3c' : '#6fae4f');   // 發財樹
+  B(.8, 15.6, 1.9, 1.9, 1.4, '#8a5a3a', 0, true); B(.8, 17.2, 1.9, .3, 3.3, '#6a4228'); B(.95, 15.75, 1.6, 1.4, .15, '#b0504a', 1.5);   // 木椅
   // 貓跳台和灰色吊床：掛在突出那一塊的側牆上（面向窗戶）
   for (const [z, y, w] of [[-7.6, 5.6, 2.2], [-5.4, 6.6, 2.4], [-3, 7.6, 2.2], [-1.4, 5.8, 1.6]]) { B(13.5, z, 1.2, w, .3, '#6e3a20', y - .3, true, true); B(13.5, z, .3, w, .12, '#5a4a3a', y); }
   S(14, -4.2, 8.9, .8, .35, 1.5, '#8a8680'); HPL.push({ x0: hxl(14.7), x1: hxl(13.2), z0: ft(-5.6), z1: ft(-2.8), h: ft(9.1), float: true });
@@ -1714,55 +1724,91 @@ function buildHome() {
   HPL.push({ x0: hxl(8.3), x1: hxl(7.3), z0: ft(-6.1), z1: ft(-5.1), h: ft(3.85) });
   C(12.6, -8, .35, 2.6, '#222'); C(13.2, -6.6, .25, 1.6, '#c8c8c8'); C(1.8, -STUDY + 1, .45, 1.6, '#4a3a2e');                 // 喇叭、電風扇、空氣清淨機
   // ===== 餐廳 =====
-  WP(15.6, 4.2, 3, 2.7, '#1b1b1b'); WP(15.75, 4.35, 2.7, 2.4, '#9aa6b0', .03);                                            // 向日葵畫
-  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.32), 10), M('#e8a020')); m.position.set(hxl(16.3 + (i % 3) * .8), ft(6 - Math.floor(i / 3) * .9), .05); g.add(m); }
-  B(15.4, .1, 3, 1.2, 1.3, '#e8dcc4', 0, true); B(15.6, .2, 2.6, 1, .12, '#bdb6ac', 1.3);                                // 白色收納長凳（照片左邊）
-  C(17.9, .7, .45, 1.3, '#c8902a', 1.42, 12, .3); for (let i = 0; i < 5; i++) S(17.9 + Math.cos(i * 1.3) * .6, .7 + Math.sin(i * 1.3) * .3, 3.4 + i * .35, .3, .2, .3, '#6a8a5a');   // 琥珀色花瓶和尤加利葉
-  B(18.5, .1, .7, 1, 3.2, '#f4f2ee', 0, true);                                                                            // 白色鞋櫃
-  rug(14.6, 2, 5.6, 6.6, '#d9c8a8', '#8a6a4a');
-  B(15.5, 2.2, 3, 6.4, .25, '#6a3e22', 2.2, true); for (const [L, z] of [[15.7, 2.4], [18.2, 2.4], [15.7, 8.3], [18.2, 8.3]]) B(L, z, .2, .2, 2.2, '#4a2a18');   // 胡桃木餐桌
-  for (const z of [3.6, 6.6]) { B(14.4, z, 1.2, 1, 1.43, '#a8784a', 0, true); B(14.3, z, .2, 1, 2.6, '#8a5a3a'); }       // Y 字椅
-  B(18.8, 2.4, 1.3, 5.8, 1.57, '#6a3e22', 0, true);                                                                      // 長凳
+  // 大門那一側（後牆）：白色收納長凳、琥珀色花瓶、白色鞋櫃、大門
+  B(15.4, .1, 3, 1.2, 1.3, '#e8dcc4', 0, true); B(15.6, .2, 2.6, 1, .12, '#bdb6ac', 1.3);
+  C(17.9, .7, .45, 1.3, '#c8902a', 1.42, 12, .3); for (let i = 0; i < 5; i++) S(17.9 + Math.cos(i * 1.3) * .6, .7 + Math.sin(i * 1.3) * .3, 3.4 + i * .35, .3, .2, .3, '#6a8a5a');
+  B(18.5, .1, .7, 1, 3.2, '#f4f2ee', 0, true);
   { // 大門：黑色的門，貼滿明信片和三花貓月曆
     WP(19.3, 0, 2.6, 7.2, '#fbfaf7'); WP(19.5, 0, 2.2, 7, '#1d1d20', .03);
     const r = rng(31); for (let i = 0; i < 8; i++) WP(19.8 + (i % 2) * .6, 3.6 + Math.floor(i / 2) * .75, .5, .55, PICK(['#e8b04a', '#5a8aa8', '#7bb63a', '#f2efe6', '#e8805a'], r), .04);
     WP(21, 3.4, .55, 1.9, '#f4efe6', .04); WP(19.6, 7.4, 2.4, .7, '#c0392b', .03);
     rug(19.4, .4, 2.4, 1.6, '#6a5a48', '#4a3a2a');
   }
-  { const t = new THREE.Mesh(new THREE.TorusGeometry(ft(1.8), ft(.3), 8, 24), M('#e8eef2')); t.rotation.x = Math.PI / 2; t.position.set(hxl(36.5), ft(.3), ft(10.2)); g.add(t); S(35, 10.1, .35, .25, .25, .25, '#e67e22'); }   // 貓咪軌道球
-  // ===== 廚房 =====
-  const walnut = '#7a3e22';
-  B(21.6, .1, 7.6, 1.8, 2.4, walnut, 0, true); B(21.6, .1, 7.6, 1.8, .2, '#f2f0eb', 2.4); B(24.9, .3, 2.2, 1.2, .05, '#1a1a1c', 2.6);
-  B(21.6, 0, 3.2, 1, 2.8, walnut, 4.6); B(27.2, 0, 2, 1, 2.8, walnut, 4.6); B(24.8, 0, 2.4, 1.4, 1.6, '#b8bcc0', 5.4);
-  B(29.3, 0, 2, 2, 8, walnut, 0);
-  B(22.2, 3.4, 2.4, 3.4, 2.5, walnut, 0, true); B(22.2, 3.4, 2.4, 3.4, .2, '#f2f0eb', 2.5);
-  B(22.2, 6.6, 6.8, 2, 2.5, walnut, 0, true); B(22.2, 6.6, 6.8, 2, .2, '#f2f0eb', 2.5);
-  B(24.6, 7, .6, .6, .9, '#a8d5c6', 2.7); S(27.5, 7.6, 3, .8, .4, .6, '#6b7a5a');
-  for (const L of [23.6, 25.8, 28]) { C(L, 9.8, .45, .2, '#3a2a20', 1.66, 12); C(L, 9.8, .08, 1.66, '#2a2a2a', 0, 6); HPL.push({ x0: hxl(L + .45), x1: hxl(L - .45), z0: ft(9.35), z1: ft(10.25), h: ft(1.86) }); }
-  C(30.6, 8.8, .5, 2.1, '#d0d0cc'); HPL.push({ x0: hxl(31.1), x1: hxl(30.1), z0: ft(8.3), z1: ft(9.3), h: ft(2.1) });
-  rug(22, 9.4, 6, 1.6, '#c8a07a', '#8a5a3a');
-  // ===== 走廊 =====
-  WP(39, 0, 2.6, 7, '#f4f2ee'); WP(39.2, 0, 2.2, 6.8, '#d8d0c0', .03); WP(39.4, 7.2, 1.8, .6, '#5a3a28', .03);
-  WP(35, 4.6, .9, 1.2, '#3a3a3a'); WP(42.4, 4.2, 1.2, 1.6, '#2a2a2a');
-  { const t = new THREE.Mesh(new THREE.CylinderGeometry(ft(.9), ft(.9), ft(4), 14, 1, true), new THREE.MeshLambertMaterial({ color: '#9a9a9e', side: THREE.DoubleSide })); t.rotation.z = Math.PI / 2; t.position.set(hxl(37.5), ft(.9), ft(8)); g.add(t); }
-  // ===== 主臥室 =====
-  rug(46, 5.4, 7.6, 4.2, '#e8e0d4', '#9aa4a0');
-  WP(48.9, 5.4, 2.2, 1.5, '#2a2a2a'); WP(49.05, 5.55, 1.9, 1.2, '#e8dcc0', .03);
-  B(46.9, 0, 6.2, .5, 4.9, '#262626', 0, true); B(47.1, .45, 5.8, .1, 3.9, '#8a4a2a', .6);
-  B(47, .5, 6, 6.6, 1.57, '#c6cebc', 0, true); B(47, .5, 6, 6.6, .4, '#8a4a2a', 0);
-  S(48.6, 1.3, 1.8, 1.1, .3, .6, '#e6e8e0'); S(51.4, 1.3, 1.8, 1.1, .3, .6, '#e6e8e0'); S(50, 4.5, 1.7, 2.6, .25, 1.6, '#d4dbcb');
-  B(44.8, .2, .7, 1.3, .8, '#a8845a', 0, true); B(45.5, .2, .7, 1.3, 1.6, '#a8845a', 0, true); B(46.2, .2, .7, 1.3, 2.4, '#a8845a', 0, true);
-  { const t = new THREE.Mesh(new THREE.TorusGeometry(ft(.9), ft(.35), 8, 20), M('#3a2a20')); t.rotation.x = Math.PI / 2; t.position.set(hxl(45.6), ft(.3), ft(3.4)); g.add(t); P(44.9, 2.7, 1.4, 1.4, '#9a8a6c', .1); }
-  C(45.4, 6, .4, .3, '#f4f4f0');
-  B(54.6, .3, 1.4, 1.4, 1.9, '#c9a060', 0, true); B(54.2, .9, 2.2, .06, .06, '#2e6da4', 2.1);
+  // 胡桃木餐桌、Y 字椅、黑色皮長凳
+  rug(14.6, 5, 5.6, 6.6, '#d9c8a8', '#8a6a4a');
+  B(15.5, 5.2, 3, 6.4, .25, '#6a3e22', 2.2, true); for (const [L, z] of [[15.7, 5.4], [18.2, 5.4], [15.7, 11.3], [18.2, 11.3]]) B(L, z, .2, .2, 2.2, '#4a2a18');
+  for (const z of [6.6, 9.6]) { B(14.4, z, 1.2, 1, 1.43, '#a8784a', 0, true); B(14.3, z, .2, 1, 2.6, '#8a5a3a'); }
+  B(18.8, 5.4, 1.3, 5.8, 1.57, '#1e1e20', 0, true);
+  // 電視那一側：深色邊櫃（白色檯面）上靠著向日葵畫和紅色小電視，旁邊一盆大葉子的植物
+  B(15.2, 16, 3.6, 1.7, 2.4, '#2a2420', 0, true); B(15.2, 16, 3.6, 1.7, .12, '#f4f2ee', 2.4);
+  B(15.5, 17.2, 2.7, .12, 2.9, '#1b1b1b', 2.52); B(15.65, 17.15, 2.4, .05, 2.6, '#5a6a5a', 2.65);
+  for (let i = 0; i < 6; i++) S(16.1 + (i % 3) * .8, 17.08, 3.5 + Math.floor(i / 3) * .9, .3, .3, .06, '#e8a020');
+  B(17.9, 16.4, .9, .7, .7, '#c8502a', 2.52); B(18.05, 16.38, .6, .05, .45, '#3a4a5a', 2.62);
+  C(20.4, 16.6, .55, 1.3, '#e8e4dc'); for (let k = 0; k < 8; k++) S(20.4 + Math.cos(k * .8) * .7, 16.6 + Math.sin(k * .8) * .5, 2.6 + (k % 3) * .7, .55, .14, .25, k % 2 ? '#3f7a3a' : '#5a9a4a');
+  // 地上：貓咪軌道球、藍色的貓帳篷、圓點貓隧道
+  { const t = new THREE.Mesh(new THREE.TorusGeometry(ft(1.6), ft(.28), 8, 24), M('#e8eef2')); t.rotation.x = Math.PI / 2; t.position.set(hxl(16.8), ft(.28), ft(14)); g.add(t); S(15.4, 13.6, .3, .22, .22, .22, '#7bc043'); }
+  B(19.6, 11, 2, 2, 2, '#4ab8d8', 0, true); C(20.6, 13.02, .5, .02, '#2a6a80', .4);
+  { const t = new THREE.Mesh(new THREE.CylinderGeometry(ft(.8), ft(.8), ft(4.4), 14, 1, true), new THREE.MeshLambertMaterial({ color: '#22305a', side: THREE.DoubleSide })); t.rotation.z = Math.PI / 2; t.rotation.y = .5; t.position.set(hxl(21), ft(.8), ft(4)); g.add(t);
+    for (let i = 0; i < 10; i++) S(19.4 + (i % 5) * .7, 4 + (i < 5 ? .75 : -.75) - (i % 5) * .35, .8 + (i % 2 ? .45 : -.2), .1, .1, .1, '#f4f4f0'); }
+  // ===== 廚房（U 型：靠電視那側一整面胡桃木櫃＋爐子，盡頭的牆是流理台、微波爐和高高的冰箱櫃，中間一道有水槽的中島）=====
+  const walnut = '#7a3e22', top = '#f2f0eb';
+  B(22.4, 15.2, 1, 2.6, 3, walnut, 0, true); B(22.4, 15.2, 1, 2.6, .15, '#5a2c18', 3);                            // 最前面到天花板的高櫃（靠鏡頭，切矮）
+  B(23.4, 16.2, 8, 1.6, 2.4, walnut, 0, true); B(23.4, 16.2, 8, 1.6, .2, top, 2.4);                                 // 靠前牆的流理台
+  B(25, 16.5, 2.2, 1.1, .05, '#1a1a1c', 2.6); for (const L of [25.5, 26.6]) C(L, 17, .28, .03, '#3a3a40', 2.65);   // 電爐
+  B(25.1, 16.7, 1.8, 1.1, .4, '#b8bcc0', 5.6);                                                                       // 抽油煙機（前牆的吊櫃切掉，才看得到廚房）
+  B(29.4, 10.5, 2, 5.7, 2.4, walnut, 0, true); B(29.4, 10.5, 2, 5.7, .2, top, 2.4);                                 // 盡頭牆的流理台
+  B(30.4, 10.5, 1, 7.5, 2.8, walnut, 4.6); B(29.8, 12, 1.3, 1.7, .9, '#2a2a2a', 2.6); B(29.75, 12.2, .05, 1.1, .6, '#5a6a72', 2.75);   // 吊櫃、微波爐
+  C(30.2, 14.6, .45, .6, '#e8e8e4', 2.6);                                                                            // 電鍋
+  B(29.4, 8, 2, 2.5, 8.4, walnut, 0, true); for (const z of [9.1, 9.4]) B(29.32, z, .08, .08, 1.6, '#c9c9c9', 3.3);  // 高高的冰箱櫃
+  B(24.6, 10.6, 2.4, 5.6, 2.45, walnut, 0, true); B(24.5, 10.3, 2.6, 5.9, .2, top, 2.45); B(24.5, 10.3, 2.6, .25, 2.45, top);   // 中島（尾端是白色瀑布邊）
+  B(25.1, 12.4, 1.4, 1.8, .06, '#8a8e92', 2.62); C(26.3, 13.3, .06, 1.1, '#a8a8a8', 2.65); C(25.6, 15.2, .25, .9, '#f6f6f2', 2.65); C(25.4, 11.2, .3, .35, '#fff4d8', 2.65);   // 水槽、水龍頭、紙巾、小燈
+  for (const z of [11.6, 14]) { C(23.7, z, .55, .25, '#8a5a3a', 1.7, 12); C(23.7, z, .08, 1.7, '#2a2a2a', 0, 6); HPL.push({ x0: hxl(24.25), x1: hxl(23.15), z0: ft(z - .55), z1: ft(z + .55), h: ft(1.95) }); }   // 高腳椅
+  C(28.5, 9.2, .5, 2.1, '#d0d0cc'); HPL.push({ x0: hxl(29), x1: hxl(28), z0: ft(8.7), z1: ft(9.7), h: ft(2.1) });     // 垃圾桶
+  // ===== 走廊（沿著大門那一側往裡走）=====
+  WP(39, 0, 2.6, 7, '#f4f2ee'); WP(39.2, 0, 2.2, 6.8, '#d8d0c0', .03); WP(39.4, 7.2, 1.8, .6, '#5a3a28', .03);   // 洗衣機的櫃子門
+  WP(35, 4.6, .9, 1.2, '#3a3a3a'); WP(42.4, 4.2, 1.2, 1.6, '#2a2a2a'); WP(42.55, 4.35, .9, 1.3, '#e8dcc0', .03);
+  { const t = new THREE.Mesh(new THREE.CylinderGeometry(ft(.8), ft(.8), ft(3.6), 14, 1, true), new THREE.MeshLambertMaterial({ color: '#9a9a9e', side: THREE.DoubleSide })); t.rotation.z = Math.PI / 2; t.position.set(hxl(37.5), ft(.8), ft(4.6)); g.add(t); }   // 灰色貓隧道
+  // ===== 浴室（在廚房後面、走廊旁邊；靠走廊的牆切矮，看得到裡面）=====
+  B(31.15, 8, .5, 4, 9, wallS); B(31.15, 12, .5, 6, 3, wallS);                                                     // 廚房盡頭的牆（靠鏡頭的那段切矮）
+  B(42.95, 7.3, .5, 4.7, 9, wallS); B(42.95, 12, .5, 6, 3, wallS);                                               // 浴室跟臥室前面的走道之間
+  B(31.4, 7.3, 4, .4, 2.6, wall, 0, true); B(37.6, 7.3, 5.4, .4, 2.6, wall, 0, true);                              // 靠走廊的矮牆（中間是門口）
+  { const tile = T(c => { c.fillStyle = '#e8eaea'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#c8cccc'; for (let k = 0; k < 64; k += 16) { c.fillRect(k, 0, 1, 64); c.fillRect(0, k, 64, 1); } }, 4, 3); P(31.65, 7.7, 11.3, 10, tile, .012); }
+  B(36.8, 15.1, 6, 2.6, 1.8, '#f6f6f4', 0, true); B(37.1, 15.4, 5.4, 2, .05, '#bfe0ea', 1.65); C(42.3, 16.4, .08, .8, '#b8b8b8', 1.8);   // 浴缸
+  B(42.1, 8.6, .7, 1.6, 2.6, '#f6f6f4', 0, true); C(41.5, 9.4, .6, 1.3, '#f6f6f4'); HPL.push({ x0: hxl(42.1), x1: hxl(40.9), z0: ft(8.8), z1: ft(10), h: ft(1.3) });   // 馬桶
+  B(31.7, 10.6, 1.8, 3.4, 2.8, '#f2f2ee', 0, true); B(31.8, 11.4, 1.2, 1.8, .05, '#d8dde0', 2.85); B(31.66, 10.8, .05, 3, 2.4, '#cfe0e8', 4.2);   // 洗手台、鏡子
+  P(34.6, 13.2, 2.6, 1.5, '#9ab0c0', .02);                                                                           // 腳踏墊
+  // ===== 兩間臥室（在最裡面：主臥室在前面，次臥在走廊這一側）=====
+  B(45.75, 0, .5, 2.5, 9, wallS); B(45.75, 5.5, .5, 6.5, 9, wallS); B(45.75, 12, .5, 1, 3, wallS); B(45.75, 16, .5, 2, 3, wallS);                // 臥室的牆（兩個門口）
+  for (const L of [31.15, 42.95, 45.75]) B(L - .05, 12, .6, 6, .15, '#f6f5f2', 3);
+  B(46.25, 8.8, 13.75, .4, 2.6, wall, 0, true);                                                                     // 兩間臥室中間的矮牆
+  // --- 主臥室：黑框胡桃木床、灰綠色床單、紙箱貓抓階梯、小姆的貓抓碗 ---
+  rug(50, 15.6, 7.6, 2, '#e8e0d4', '#9aa4a0');
+  B(50.9, 9.2, 6.2, .5, 4.9, '#262626', 0, true); B(51.1, 9.65, 5.8, .1, 3.9, '#8a4a2a', .6);
+  B(51, 9.7, 6, 6.6, 1.57, '#c6cebc', 0, true); B(51, 9.7, 6, 6.6, .4, '#8a4a2a', 0);
+  S(52.6, 10.5, 1.8, 1.1, .3, .6, '#e6e8e0'); S(55.4, 10.5, 1.8, 1.1, .3, .6, '#e6e8e0'); S(54, 13.7, 1.7, 2.6, .25, 1.6, '#d4dbcb');
+  B(48.8, 9.4, .7, 1.3, .8, '#a8845a', 0, true); B(49.5, 9.4, .7, 1.3, 1.6, '#a8845a', 0, true); B(50.2, 9.4, .7, 1.3, 2.4, '#a8845a', 0, true);
+  { const t = new THREE.Mesh(new THREE.TorusGeometry(ft(.9), ft(.35), 8, 20), M('#3a2a20')); t.rotation.x = Math.PI / 2; t.position.set(hxl(48.6), ft(.3), ft(12.6)); g.add(t); P(47.9, 11.9, 1.4, 1.4, '#9a8a6c', .1); }
+  C(47.6, 16.4, .4, .3, '#f4f4f0');
+  B(57.6, 9.4, 1.4, 1.4, 1.9, '#c9a060', 0, true);
+  C(58.6, 16.6, .75, 2.3, '#c8a060'); B(58.1, 16.5, 1.1, .05, .05, '#d84a6a', 2.4);                                // 藤編洗衣籃、逗貓棒
+  // --- 次臥：窗下的灰色沙發（薑餅人抱枕）、書桌和曲面螢幕、吉他、健身椅 ---
+  rug(49, 2.2, 6.4, 4.6, '#3a4a5a', '#2a3440');
+  B(57.4, 1.6, 2.2, 5.6, 1.3, '#a3a39e', 0, true); B(59.1, 1.6, .7, 5.6, 2.6, '#8f8f8a', 0, true); for (const z of [1.3, 7.2]) B(57.4, z, 2.4, .3, 1.9, '#b08850', 0, true);
+  S(58.4, 2.6, 2.5, .25, .6, .6, '#e3a456'); S(58.15, 2.45, 2.65, .05, .07, .07, '#4a8fd0'); S(58.15, 2.75, 2.65, .05, .07, .07, '#4a8fd0'); B(58.1, 2.3, .1, .6, .1, '#d93030', 2.3);
+  B(48.4, 6.6, 4.4, 2, .2, '#d0a46c', 2.4, true, true); for (const L of [48.5, 52.6]) B(L, 6.7, .2, 1.8, 2.4, '#f4f4f0');   // 書桌
+  B(49.2, 7.9, 2.8, .2, 1.3, '#141414', 2.9); B(49.35, 7.85, 2.5, .05, 1.1, '#17222e', 3); B(50.4, 7.95, .2, .2, .4, '#222', 2.6);   // 曲面螢幕
+  B(49.6, 6.9, 1.4, .5, .06, '#222', 2.62); B(48.7, 6.9, .8, 1.6, 1.7, '#1a1a1a'); B(49.5, 6.9, .03, 1.4, 1.4, '#3ff2ff', .15);   // 鍵盤、電腦主機
+  C(50.4, 5.2, .75, .25, '#1f2228', 1.4, 12); C(50.4, 5.2, .07, 1.4, '#111', 0, 6); B(50.2, 4.4, .4, 1.6, 1.8, '#2a2e36', 1.7);   // 黑色辦公椅
+  S(47.3, 7.6, .9, .45, .6, .18, '#c98a42'); B(47.25, 7.5, .12, .12, 2.6, '#6b4424', 1.2);                           // 吉他
+  B(52.6, .6, 3.6, 1.1, 1.4, '#1b1b1b', 0, true); for (const L of [56.4, 56.9]) S(L, 1, .2, .2, .2, .2, '#2a2a2a');   // 健身椅、啞鈴
   // 房間的名字（地板上淡淡的字）
-  for (const [L, z, n] of [[8, 11, '客廳'], [7, -2.5, '書房角落'], [17.5, 11, '餐廳'], [26, 11, '廚房'], [37, 11, '走廊'], [50, 11, '主臥室']]) {
+  for (const [L, z, n] of [[8, 14, '客廳'], [7, -2.5, '書房角落'], [17.5, 13, '餐廳'], [27, 9, '廚房'], [37, 5.8, '走廊'], [37, 12, '浴室'], [53, 17, '主臥室'], [53, 7.6, '次臥']]) {
     const c2 = document.createElement('canvas'); c2.width = 256; c2.height = 64; const c = c2.getContext('2d'); c.fillStyle = 'rgba(120,80,50,.35)'; c.font = 'bold 44px "Microsoft JhengHei", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tr(n), 128, 32);
     const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(4), ft(1)), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.rotation.x = -Math.PI / 2; m.position.set(hxl(L), .04, ft(z)); g.add(m);
   }
   // 室內暖色的燈
-  for (const [L, z, col, k] of [[4.4, 3.2, '#ffc880', 7], [7, -5, '#ffd8a0', 5], [25.5, 5, '#ffd8a0', 6], [50, 4, '#ffd090', 6]]) { const l = new THREE.PointLight(col, k * 1.6, 20, 1.6); l.position.set(hxl(L), ft(7), ft(z)); g.add(l); }
+  for (const [L, z, col, k] of [[9, 9, '#ffc880', 6], [7, -5, '#ffd8a0', 5], [18, 8, '#ffd8a0', 5], [27, 13, '#ffd8a0', 6], [38, 4, '#ffe0b0', 4], [37, 13, '#f0f4ff', 4], [53, 13, '#ffd090', 6], [53, 4, '#ffd8a0', 5]]) { const l = new THREE.PointLight(col, k * 1.6, 20, 1.6); l.position.set(hxl(L), ft(7), ft(z)); g.add(l); }
   const apt = new THREE.Group(); for (const m of g.children.slice()) apt.add(m); g.add(apt);   // 屋內和頂樓分開，在頂樓時看不到遠處的屋內
   buildRoof(g);
   const roofG = new THREE.Group(); for (const m of g.children.slice()) if (m !== apt) roofG.add(m); g.add(roofG);
@@ -1861,10 +1907,10 @@ function introStart() {
   enterHome(HOME_START[0], HOME_START[1]);
   if (!OWNERS.length) for (const [name, look, L] of [['羅傑', ROGER, 10.2], ['小乖', XIAOGUAI, 7.4]]) {
     const b = new Human3D(look); b.g.scale.setScalar(2.4); b.shadow.scale.set(1.2, 1, .9);
-    OWNERS.push({ name, body: b, x: HX + hxl(L), y: HZ + ft(2.75), h: 1.9 });
+    OWNERS.push({ name, body: b, x: HX + hxl(L), y: HZ + ft(4.75), h: 1.9 });
   }
   INTRO_ON = true; introI = -1;
-  cam.lock = true; cam.tx = HX + hxl(8.6); cam.ty = HZ + ft(4.6); cam.distT = cam.dist = 24;
+  cam.lock = true; cam.tx = HX + hxl(8.6); cam.ty = HZ + ft(7); cam.distT = cam.dist = 26;
 }
 function introEnd() {
   INTRO_ON = false; cam.lock = false;
@@ -1925,10 +1971,10 @@ const NPCS = [
         ['旁白', '看完影片的羅傑和小乖，下巴都掉了下來。'],
       ], () => { stage = 5; toast('第一章完成！'); });
     } },
-  { name: '小姆', pal: 'mu', pos: [HX + hxl(8.5), HZ + ft(2.8)], h: ft(1.5), show: () => stage >= 4,
+  { name: '小姆', pal: 'mu', pos: [HX + hxl(8.5), HZ + ft(4.8)], h: ft(1.5), show: () => stage >= 4,
     talk: () => say([['小姆', stage >= 5 ? '你找到牛牛了！太好了！' : '阿福，小心點！被發現就先逃回來！']]) },
-  { name: '胖橘', pal: 'ju', pos: [HX + hxl(6), HZ + ft(8.4)], h: ft(.15), show: () => stage >= 4, talk: () => say([['胖橘', '回來記得幫我帶點吃的！']]) },
-  { name: '三花貓', pal: 'hua', pos: [HX + hxl(4.2), HZ + ft(5.4)], h: ft(1.5), show: () => stage >= 4, talk: () => say([['三花貓', '拜託你了……牛牛是我們唯一的希望。']]) },
+  { name: '胖橘', pal: 'ju', pos: [HX + hxl(6), HZ + ft(12.4)], h: ft(.15), show: () => stage >= 4, talk: () => say([['胖橘', '回來記得幫我帶點吃的！']]) },
+  { name: '三花貓', pal: 'hua', pos: [HX + hxl(4.2), HZ + ft(7.4)], h: ft(1.5), show: () => stage >= 4, talk: () => say([['三花貓', '拜託你了……牛牛是我們唯一的希望。']]) },
   { name: '三花貓2', pal: 'hua2', pos: [HX + hxl(1.5), HZ + ft(-3.4)], h: ft(1.4), show: () => stage >= 4, talk: () => say([['三花貓2', '路上小心，老鼠很聰明的。']]) },
 ];
 for (const n of NPCS) {
@@ -1969,6 +2015,9 @@ const SPOTS = [
   { pos: () => homeDoor, label: '回家', show: () => !HOME.on, act: () => { enterHome(); if (stage === 3) setTimeout(homeScene, 700); else toast('回到家了'); } },
   { pos: () => [HX + HOME_DOOR_IN[0], HZ + HOME_DOOR_IN[1]], label: '出門', show: () => HOME.on && !onRoof(), act: () => exitHome() },
   { pos: () => [HX + hxl(23.2), HZ + ft(1.6)], label: '上頂樓', show: () => HOME.on && !onRoof(), act: () => goRoof(true) },
+  { pos: () => [HX + hxl(7.8), HZ + ft(-4.3)], label: '抓抓', show: () => HOME.on && !onRoof() && !dlg && !(player.scratchT > 0), act: () => {   // 書房角落的仙人掌貓抓柱
+    player.scratchT = 2.4; player.idle = 0; player.ang = player.angT = angOf(HX + hxl(7.8) - player.x, HZ + ft(-5.6) - player.y);
+    bark(player, PICK(['抓抓抓～！', '好舒服～', '爪子磨得亮亮的！'], Math.random), 2); } },
   { pos: () => [HX + ROOF_DOOR[0], HZ + ROOF_DOOR[1]], label: '下樓', show: () => onRoof(), act: () => goRoof(false) },
   { pos: () => [HX + ft(2.6), HZ + RZ0 + ft(4.2)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "以前是我一個人的籠子，現在是大家的總部。"]]) },
   { pos: () => [HX + ft(5.8), HZ + RZ0 + ft(4.4)], label: '調查', show: () => onRoof() && !dlg && stage !== 3, act: () => say([['小姆', "貓屋門口是我們的寶物：瓶蓋、鴿子羽毛，還有從工廠帶回來的齒輪。"]]) },
@@ -2837,6 +2886,7 @@ function update(dt) {
   player.ang = turnTo(player.ang, player.angT, Math.min(1, dt * 12));
   player.moving = !!(mx || my);
   player.idle = player.moving || j ? 0 : player.idle + dt;
+  if (player.scratchT > 0) { player.scratchT -= dt; if (player.moving || j) player.scratchT = 0; }   // 抓貓抓柱
   // 跳：蹲低 → 扭屁股 → 跳起來 → 落地
   if (j) {
     j.t += dt;
@@ -2969,7 +3019,7 @@ function render() {
 
   const far = FAC.on ? 140 : 400; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   if (FAC.on) facRender();
-  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2, jump: player.jump, vz: player.vz, speed: 1, sneak: sneaking(), idle: player.idle, idleCyc: PLAYER_IDLE }); pCat.place(player.x, player.y, player.h, player.g); }
+  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2 && !(player.scratchT > 0), jump: player.jump, vz: player.vz, speed: 1, sneak: sneaking(), scratch: player.scratchT > 0, idle: player.idle, idleCyc: PLAYER_IDLE }); pCat.place(player.x, player.y, player.h, player.g); }
   for (const n of NPCS) {
     if (FAC.on || !n.show() || !visible(n.x, n.y)) { n.body.hide(); continue; }
     n.body.ang = n.ang;
@@ -3084,7 +3134,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { setUmb, setDusk, ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { setUmb, setDusk, HOME_START, ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
