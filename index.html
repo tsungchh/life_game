@@ -958,6 +958,7 @@ const PERCHES = [];
 }
 const inPerch = (P, x, y, m = 0) => { const dx = x - P.x, dy = y - P.y; return Math.abs(dx * P.r[0] + dy * P.r[1]) < P.hw + m && Math.abs(dx * P.f[0] + dy * P.f[1]) < P.hd + m; };
 const groundAt = (x, y, h) => HOME.on ? homeGround(x - HX, y - HZ, h) : PERCHES.reduce((g, P) => P.h <= h + .3 && P.h > g && inPerch(P, x, y, .05) ? P.h : g, 0);
+const catRoom = (x, y, h) => !FAC.on && walkable(x, y) && !blockedBy(x, y, h) && Math.abs(groundAt(x, y, h + .01) - h) < .05;   // 貓繞圈、暴衝時這一點走得到嗎
 const blockedBy = (x, y, h) => HOME.on ? homeBlocked(x - HX, y - HZ, h) : PERCHES.some(P => h < P.h - .3 && inPerch(P, x, y, .3));
 
 const PITCH = 46 * Math.PI / 180;   // 鏡頭往下看的角度
@@ -1082,33 +1083,90 @@ class Cat3D {
         part(H, CONE, '#f1a7b0', [.0, .16, z * .97], [.04, .1, .03], { rot: [z > 0 ? .3 : -.3, 0, -.1] });
       }
     }
+    this.tongue = part(H, SPH_LO, '#e8707e', p.blaze ? [.188, -.072, 0] : [.215, -.068, 0], [.03, .01, .024]); this.tongue.visible = false;   // 舔毛時的小舌頭
     this.shadow = blob(.75 * k);
     this.ang = 0; this.t = Math.random() * 9;
   }
+  // 待機動作的路線（繞一圈、暴衝）：回傳 q(0~1) → [dx, dz, 面向]，路上每一點都要走得到才用
+  tryPath(type, kk) {
+    const a0 = this.ang;
+    for (let tries = 0; tries < 4; tries++) {
+      let f;
+      if (type === 'circle') {   // 原地繞一小圈，最後回到原位、面向原本的方向
+        const dir = Math.random() < .5 ? 1 : -1, R = (.42 - tries * .06) * kk;
+        f = q => { const e = Math.PI * 2 * (q - Math.sin(Math.PI * 2 * q) / (Math.PI * 2)), th = a0 + dir * e; return [R * dir * (Math.sin(th) - Math.sin(a0)), R * dir * (Math.cos(th) - Math.cos(a0)), th]; };
+      } else {   // 暴衝：飛快地跑一個 8 字，中間回到原位停一下再衝第二圈
+        const L = (2.1 - tries * .4) * kk, ph = Math.random() * Math.PI * 2, c = Math.cos(ph), sn = Math.sin(ph), w = Math.random() < .5 ? .6 : -.6;
+        f = q => { const u = 4 * Math.PI * (q - Math.sin(4 * Math.PI * q) / (4 * Math.PI)), x = L * Math.sin(u), y = L * w * Math.sin(2 * u) / 2, dx = Math.cos(u), dy = w * Math.cos(2 * u); return [x * c - y * sn, x * sn + y * c, angOf(dx * c - dy * sn, dx * sn + dy * c)]; };
+      }
+      let ok = true;
+      for (let i = 1; i <= 24 && ok; i++) { const [dx, dz] = f(i / 24); ok = catRoom(this.bx + dx, this.by + dz, this.bh); }
+      if (ok) return f;
+    }
+    return null;
+  }
+  pickAct(idle, ic) {
+    const kk = this.k * (HOME.on ? .75 : 1), opts = [['stretch', 3], ['groom', 3.5], ['belly', 2]];
+    if (this.bx !== undefined && !FAC.on) {
+      const c = this.tryPath('circle', kk); if (c) opts.push(['circle', 2.5, c]);
+      const z = this.tryPath('zoomie', kk); if (z) opts.push(['zoomie', 1.8, z]);
+    }
+    const pool = opts.filter(o => o[0] !== this.lastAct);   // 不要連續做同一個動作
+    let w = pool.reduce((a, o) => a + o[1], 0) * Math.random(), o = pool[0];
+    for (const q of pool) if ((w -= q[1]) <= 0) { o = q; break; }
+    if (window.CAT_ACT) o = opts.find(q => q[0] === window.CAT_ACT) || o;   // 測試用：指定動作
+    this.lastAct = o[0];
+    const dur = { stretch: 3.4, groom: 5 + Math.random() * 3, belly: 7 + Math.random() * 5, circle: 2.4, zoomie: 3.4 }[o[0]];
+    return { type: o[0], i0: idle, dur, path: o[2] };
+  }
   // 姿勢：moving 走路、sit 坐著、jump 跳（跟玩家的 jump 狀態一樣）
+  // idle：不動多久了；idleCyc：{ first 第一次隨機動作前等多久, gap 動作之間的空檔 [最短, 最長] }
   pose(dt, { moving = false, sit = false, jump = null, vz = 0, speed = 1, sneak = false, hiss = false, scratch = false, idle, idleCyc } = {}) {
+    // 待機：不動一陣子就隨機做一個動作（伸懶腰、舔毛、繞一圈再坐下、暴衝、翻肚）
+    let act = null, aq = 0;
+    if (idle !== undefined && idleCyc && !moving && !jump && !scratch) {
+      if (this.nextAct === undefined || idle < (this.lastIdle ?? 0) - .01) { this.act = null; this.nextAct = idle + idleCyc.first * (.6 + Math.random() * .8); }
+      this.lastIdle = idle;
+      if (!this.act && idle > this.nextAct) this.act = this.pickAct(idle, idleCyc);
+      if (this.act) {
+        aq = (idle - this.act.i0) / this.act.dur;
+        if (window.CAT_AQ !== undefined) aq = window.CAT_AQ;   // 測試用：停在動作的某一刻
+        if (aq >= 1 || aq < 0) { this.act = null; this.nextAct = idle + idleCyc.gap[0] + Math.random() * (idleCyc.gap[1] - idleCyc.gap[0]); }
+        else act = this.act;
+      }
+    } else { this.act = null; if (moving || jump) this.lastIdle = 0; }
+    const A = act ? act.type : '';
+    let ox = 0, oz = 0, angT = null;
+    if (act && act.path) { [ox, oz, angT] = act.path(aq); moving = true; speed = A === 'zoomie' ? 2.3 : .8; sit = false; }
+    const zoom = A === 'zoomie';
+    this.ox = act && act.path ? ox : (this.ox || 0) * Math.max(0, 1 - dt * 8);
+    this.oz = act && act.path ? oz : (this.oz || 0) * Math.max(0, 1 - dt * 8);
+    if (angT !== null) this.angOv = turnTo(this.angOv ?? this.ang, angT, Math.min(1, dt * (zoom ? 18 : 12)));
+    else if (this.angOv !== undefined) { this.angOv = turnTo(this.angOv, this.ang, Math.min(1, dt * 8)); if (Math.abs(turnTo(0, this.ang - this.angOv, 1)) < .02) this.angOv = undefined; }
     this.t += dt * (moving ? speed : 1);
     const t = this.t, T = this.torso, k = this.k * (HOME.on ? .75 : 1);   // 家裡的貓小一點（跟家具的比例）
     let sx = 1, sy = 1, rz = 0, ty = .4, wig = 0;
-    const sw = moving ? Math.sin(t * 13) * .6 : 0;
+    const sw = moving ? Math.sin(t * 13) * (zoom ? .85 : .6) : 0;
     this.legs.forEach((L, i) => { L.rotation.z = (i === 0 || i === 3 ? sw : -sw); L.scale.y = 1; });
-    // 待機：不動一陣子會伸懶腰，再久一點會翻肚（idleCyc：{ s0 伸懶腰的時間, b0 翻肚的時間, cyc 循環, blen 翻肚多久 }）
-    let stretch = 0, belly = false;
-    if (idle !== undefined && idleCyc && !moving && !jump) {
-      const c = idleCyc.cyc ? idle % idleCyc.cyc : idle;
-      if (c > idleCyc.s0 && c < idleCyc.s0 + 2.6) stretch = Math.sin((c - idleCyc.s0) / 2.6 * Math.PI);
-      if (c > idleCyc.b0 && (!idleCyc.cyc || c < idleCyc.b0 + idleCyc.blen)) belly = true;
-      if (stretch > .05 || belly) sit = false;
-    }
+    const stretch = A === 'stretch' ? Math.min(1, Math.sin(aq * Math.PI) * 1.6) : 0, belly = A === 'belly', groom = A === 'groom';
+    if (stretch > .05 || belly) sit = false;
+    if (groom) sit = true;
     if (sit && !moving && !jump) {
       rz = .62; ty = .26;
       this.legs[0].rotation.z = this.legs[1].rotation.z = -.62; this.legs[0].scale.y = this.legs[1].scale.y = 1.25;
       this.legs[2].rotation.z = this.legs[3].rotation.z = 1.3;
     }
-    if (stretch > .05) {   // 伸懶腰：前腳往前伸、胸口壓低、屁股翹高
-      rz = -.34 * stretch; ty = .4 - .06 * stretch; sx = 1 + .14 * stretch; sy = 1 - .06 * stretch;
-      this.legs[0].rotation.z = this.legs[1].rotation.z = 1.25 * stretch; this.legs[0].scale.y = this.legs[1].scale.y = 1 + .15 * stretch;
-      this.legs[2].rotation.z = this.legs[3].rotation.z = -.12 * stretch;
+    if (stretch > .05) {   // 伸懶腰：前腳往前伸直貼地、胸口壓低，後腳伸直讓屁股翹得高高的
+      rz = -.62 * stretch; ty = .4 + .07 * stretch; sx = 1 + .12 * stretch; sy = 1 - .04 * stretch;
+      this.legs[0].rotation.z = this.legs[1].rotation.z = 2.05 * stretch; this.legs[0].scale.y = this.legs[1].scale.y = 1 + .2 * stretch;
+      this.legs[2].rotation.z = this.legs[3].rotation.z = .62 * stretch; this.legs[2].scale.y = this.legs[3].scale.y = 1 + .14 * stretch;
+    }
+    if (zoom) { sx *= 1.1; sy *= .88; }   // 暴衝：壓低身子拉長
+    let gPh = -1;   // 舔毛：0 舔前腳、1 用前腳洗臉、2 回頭舔身體
+    if (groom) {
+      gPh = aq < .4 ? 0 : aq < .65 ? 1 : 2;
+      if (gPh === 0) { this.legs[0].rotation.z = 1.6 + Math.sin(t * 2) * .05; this.legs[0].scale.y = .8; }
+      if (gPh === 1) { this.legs[0].rotation.z = 1.85 + Math.sin(t * 5) * .35; this.legs[0].scale.y = .85; }
     }
     if (belly) {   // 翻肚（側躺露肚子）：前腳一起往前伸直、後腳往後伸直，偶爾動一下
       const w = Math.max(0, Math.sin(t * .9)) ** 6 * .25;
@@ -1137,12 +1195,20 @@ class Cat3D {
     T.position.y = this.ty + (moving ? Math.abs(Math.sin(t * 13)) * .025 : 0);
     this.root.scale.set(k * sx, k * sy, k * sx);
     // 尾巴擺動、呼吸、眨眼、偶爾轉頭
-    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : belly ? 1.2 : 2.2) - i * .6) * (.12 + i * .03) * (belly ? .6 : 1); if (i) s.rotation.z = hiss || stretch > .3 ? -.02 : sneak ? -.3 : belly ? -.05 : -.18 - (sit ? .08 : 0); });
+    this.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * (moving ? 7 : belly ? 1.2 : 2.2) - i * .6) * (.12 + i * .03) * (belly ? .6 : 1); if (i) s.rotation.z = hiss || stretch > .3 || zoom ? -.02 : sneak ? -.3 : belly ? -.05 : -.18 - (sit ? .08 : 0); });
     const blink = (t % 3.9) < .13 ? .1 : 1; this.eyes.forEach(E => { E.scale.y = blink; });
     this.head.rotation.y = moving ? 0 : belly ? .15 + Math.sin(t * .4) * .06 : Math.sin(t * .5) * .25;
-    this.head.rotation.z = stretch * .35 + bq * .15;   // 翻肚：下巴微微抬
-    this.head.rotation.x = -bq * .55 * rd;                   // 翻肚：臉頰貼在地上
-    this.head.position.y = .3 - bq * .3; this.head.position.x = .76 + bq * .08;   // 頭跟身體排成一直線
+    this.head.rotation.z = stretch * .5 + bq * .15;   // 翻肚：下巴微微抬
+    if (gPh >= 0) {   // 舔毛：頭低下去一舔一舔，舌頭跟著伸出來
+      const lk = Math.sin(t * (gPh === 1 ? 5 : 9));
+      if (gPh === 0) { this.head.rotation.y = .2; this.head.rotation.z = -1.05 + lk * .15; }
+      if (gPh === 1) { this.head.rotation.y = .25; this.head.rotation.z = -.65 + lk * .12; this.head.rotation.x = .3 + lk * .1; }
+      if (gPh === 2) { this.head.rotation.y = 2.3; this.head.rotation.z = -.7 + lk * .15; }
+    }
+    if (this.tongue) this.tongue.visible = gPh >= 0 && gPh !== 1 && Math.sin(t * 9) > .2;
+    this.head.rotation.x = gPh === 1 ? .3 + Math.sin(t * 5) * .1 : -bq * .55 * rd;                   // 翻肚：臉頰貼在地上
+    this.head.position.y = .3 - bq * .3; this.head.position.x = .76 + bq * .08; this.head.position.z = 0;
+    if (gPh === 2) { this.head.position.set(.56, .22, -.12); this.head.rotation.x = 0; }   // 回頭舔身體：頭往側邊、往下   // 頭跟身體排成一直線
     this.tail[0].rotation.z = 2.1 + bq * .95;            // 翻肚：尾巴往後平放
     if (this.roll > .05) {   // 翻肚時：身體（不算尾巴）最低的地方剛好貼著地板
       this.root.position.y = 0; this.g.updateMatrixWorld(true);
@@ -1152,7 +1218,9 @@ class Cat3D {
     }
   }
   place(x, y, h, g = 0) {
-    this.g.position.set(x, h, y); this.g.rotation.y = this.ang;
+    this.bx = x; this.by = y; this.bh = h;   // 原本的位置（繞圈、暴衝時身體會離開這裡一下）
+    x += this.ox || 0; y += this.oz || 0;
+    this.g.position.set(x, h, y); this.g.rotation.y = this.angOv ?? this.ang;
     this.shadow.position.set(x, g + .03, y); const q = Math.max(.35, 1 - (h - g) * .3); this.shadow.scale.set(.75 * this.k * q, 1, .55 * this.k * q);
     this.g.visible = this.shadow.visible = true;
   }
@@ -1237,8 +1305,8 @@ const player = { x: 0, y: 0, h: 0, g: 0, vz: 0, ang: 0, angT: 0, moving: false, 
 { const p = walkPt(L.home.s, L.home.x, 2.2); player.x = p[0]; player.y = p[1]; player.ang = player.angT = angOf(-L.home.s.f[0], -L.home.s.f[1]); }
 let pCat = new Cat3D('mu');
 const _bellyBox = new THREE.Box3(), _camLocal = new THREE.Vector3();
-const PLAYER_IDLE = { s0: 4.5, b0: 9.5 };              // 不動 4.5 秒伸懶腰，9.5 秒翻肚
-const NPC_IDLE = { s0: 8, b0: 17, cyc: 32, blen: 9 };  // 路邊的貓：輪流伸懶腰、翻肚
+const PLAYER_IDLE = { first: 3.5, gap: [2.5, 5] };       // 不動 3.5 秒左右開始隨機做動作
+const NPC_IDLE = { first: 7, gap: [5, 12] };           // 路邊、跟著走的貓：隨機做動作
 function setPlayerPal(pal) { pCat.hide(); pCat = new Cat3D(pal); player.pal = pal; }
 const JUMP_T = { crouch: .14, wiggle: .32, land: .13 }, GRAV = 22, APEX = 1.9, SPEED = 6.2;
 function startJump() { if (FAC.on) return; if (player.jump || player.h > player.g + .01) return; player.jump = { ph: 'crouch', t: 0 }; }
@@ -1468,8 +1536,18 @@ function buildRoof(g) {
     else if (tree) {   // 楓樹：紅紅橘橘圓圓的樹冠；銀杏：黃色、比較高瘦
       const maple = tree === 'maple', cols = maple ? ['#c8402a', '#d85a2a', '#e07a30', '#b83020'] : ['#e8c030', '#f0d040', '#d8a820', '#f4dc60'];
       C(x, z, .14 * s, 3.4 * s, '#6a4030', 1.4 * s, 8);
-      for (let i = 0; i < 11; i++) { const a = i * 2.4, rr = (maple ? 1.4 : .8) * s * (.3 + r() * .7), y = (maple ? 4.6 + r() * 1.2 : 3.8 + i * .28) * s; S(x + Math.cos(a) * rr, z + Math.sin(a) * rr, y, (maple ? 1.15 : .85) * s, (maple ? .9 : .85) * s, (maple ? 1.15 : .85) * s, PICK(cols, r)); }
-      for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.2), 5), M(PICK(cols, r))); m.rotation.x = -Math.PI / 2; m.position.set(X(x + (r() - .5) * 4 * s), .045, Z(z + (r() - .5) * 4 * s)); g.add(m); }   // 掉在旁邊的葉子
+      for (const [dx, dz] of [[.7, .3], [-.5, .6], [-.2, -.7]]) { const m = new THREE.Mesh(CYL, M('#6a4030')); const L = Math.hypot(dx, dz) * s * (maple ? 1.3 : .8); m.scale.set(ft(.07 * s), ft(L + .4 * s), ft(.07 * s)); m.position.set(X(x + dx * s * .5), ft((maple ? 4.6 : 4.4) * s), Z(z + dz * s * .5)); m.rotation.set(dz * 1.1, 0, -dx * 1.1); g.add(m); }   // 幾根樹枝
+      const mats = cols.map(c2 => M(c2));
+      for (let i = 0; i < (maple ? 150 : 120); i++) {   // 很多小小的葉團堆成樹冠（靠外面的多一點，看起來比較蓬）
+        const f = maple ? null : r(), y = maple ? 5 * s : (3.7 + f * 3.6) * s;
+        const R = maple ? [1.75 * s, 1.15 * s] : [(1.15 - .75 * f) * s, .25 * s];
+        const u = Math.cbrt(.35 + r() * .65), th = r() * Math.PI * 2, ph = Math.acos(2 * r() - 1);
+        const k2 = (maple ? .24 : .21) * s * (.75 + r() * .5);
+        const m = new THREE.Mesh(SPH_LO, mats[Math.floor(r() * mats.length)]);
+        m.position.set(X(x + Math.sin(ph) * Math.cos(th) * R[0] * u), ft(y + Math.cos(ph) * R[1] * u * (maple ? 1 : 1.6)), Z(z + Math.sin(ph) * Math.sin(th) * R[0] * u));
+        m.scale.set(ft(k2), ft(k2 * .85), ft(k2)); m.rotation.y = r() * 3; m.castShadow = i % 4 === 0; g.add(m);
+      }
+      for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(ft(.13), 5), M(PICK(cols, r))); m.rotation.x = -Math.PI / 2; m.position.set(X(x + (r() - .5) * 4 * s), .045, Z(z + (r() - .5) * 4 * s)); g.add(m); }   // 掉在旁邊的葉子
     } };
   B(19.85, 8.8, .15, .4, .4, '#9a9a9a', 1.6); at(0, 0); pot(16.6, 2.2, 1, 'ginkgo'); pot(24.2, 13.6, 1.1, 'maple'); pot(26.6, 31.6, .9, 'maple'); pot(10.5, 32.6, .7); pot(15.4, 32.4, .8, 'ginkgo'); pot(12.6, 32.8, .5); pot(3, 9.4, .8, 'maple'); at(8, 0);
   // 綠色水管
