@@ -81,7 +81,7 @@
   <div class="keys" id="keys">
     方向鍵 / WASD：走路（一開始 ↑北 ↓南 ←西 →東，轉鏡頭後跟著轉）<br>
     空白鍵 / Enter：說話<br>
-    X / J：跳（可以跳上垃圾箱、木箱、郵筒）　按住 Shift：潛行<br>
+    X / J：跳（可以跳上垃圾箱、木箱、郵筒）　按住 Shift：跑步　按住 V：潛行<br>
     Q / E：鏡頭轉 90 度　　滑鼠滾輪、Z / C 或 + / −：拉近拉遠<br>P：清晰 / 像素感畫面<br>🖱 滑鼠：左鍵點哪裡走到哪裡（點人或東西會走過去說話）、右鍵拖曳轉鏡頭、右鍵點一下跳
   </div><br>
   <div id="langSel"><button data-l="zh">繁體中文</button><button data-l="en">English</button></div>
@@ -147,7 +147,7 @@ const EN = {
   '今天阿罵要蒸一條魚給他吃呢。': "Grandma is steaming a whole fish for him today.",
   '我是這間雜貨店的店貓。老鼠在 Metropolitan Ave 一帶來回巡邏，被看到就會被趕回來。': "I'm the shop cat of this deli. Rats patrol around Metropolitan Ave — if they spot you, they'll chase you back.",
   '偷偷告訴你：按住「潛行」壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。': "Psst: hold \"Sneak\" to keep low and they'll hardly notice you. You can also hide on top of dumpsters and crates.",
-  '偷偷告訴你：按住 Shift壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。': "Psst: hold Shift to keep low and they'll hardly notice you. You can also hide on top of dumpsters and crates.",
+  '偷偷告訴你：按住 V 壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。': "Psst: hold V to keep low and they'll hardly notice you. You can also hide on top of dumpsters and crates.",
   '又是那隻布偶貓……今天怎麼在外面亂晃？主人知道嗎？': "That ragdoll again... what are you doing out here today? Do your humans know?",
   '又是那隻斑點貓……今天怎麼在外面亂晃？主人知道嗎？': "That spotted cat again... what are you doing out here today? Do your humans know?",
   '你是從北邊過來的？居然能穿過老鼠的封鎖線！': "You came from the north? You actually got through the rat blockade!",
@@ -186,7 +186,7 @@ const EN = {
   '我去吧！我以前見過的大風大浪可多了，這點小事難不倒我。': "I'll go! I've weathered way worse storms than this.",
   '—— 現在由你操作阿福 ——': '—— You are now playing as Afu ——',
   '從頂樓的 EXIT 門下樓、再從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時按住「潛行」，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。': "Go down through the rooftop EXIT door and out the front door, west to Lorimer St, then south. Near Metropolitan Ave, hold \"Sneak\" and slip through gaps in the rat patrol! You can also hide on dumpsters, crates and mailboxes.",
-  '從頂樓的 EXIT 門下樓、再從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時按住 Shift 潛行，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。': "Go down through the rooftop EXIT door and out the front door, west to Lorimer St, then south. Near Metropolitan Ave, hold Shift to sneak and slip through gaps in the rat patrol! You can also hide on dumpsters, crates and mailboxes.",
+  '從頂樓的 EXIT 門下樓、再從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時按住 V 潛行，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。': "Go down through the rooftop EXIT door and out the front door, west to Lorimer St, then south. Near Metropolitan Ave, hold V to sneak and slip through gaps in the rat patrol! You can also hide on dumpsters, crates and mailboxes.",
   '吱吱！抓到一隻貓了！': 'Squeak! We caught a cat!',
   '小姆被鼠黨發現，只好先逃回 Metropolitan Ave 北邊……': 'The Rat Gang spotted Xiaomu, who had to retreat north of Metropolitan Ave...',
   '阿福被鼠黨發現，只好先逃回 Metropolitan Ave 北邊……': 'The Rat Gang spotted Afu, who had to retreat north of Metropolitan Ave...',
@@ -243,7 +243,7 @@ const EN = {
   '（威廉斯堡教堂的十點鐘聲……這是出門的暗號！）': "(The church bells of Williamsburg ring ten... that's the signal to go out!)",
   '（從臥室的貓抓碗裡跳出來）走到餐廳旁的黑色大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！': "(hops out of the scratcher bowl in the bedroom) To the black front door by the dining area, hook the handle, press the unlock button... First, go call Afu across the street!",
   '左下的方向鍵走路，A 說話，跳：跳上垃圾箱，潛行：壓低身子走。畫面下方是現在的目標，黃色箭頭指著要去的地方。': 'Use the arrows at the bottom left to walk, A to talk, Jump to hop onto things, Sneak to keep low. Your goal is shown on screen and the yellow arrow points the way.',
-  '方向鍵走路，空白鍵說話，X 跳，按住 Shift 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。': 'Arrow keys to walk, Space to talk, X to jump, hold Shift to sneak. Your goal is at the bottom of the screen and the yellow arrow points the way.',
+  '方向鍵走路，空白鍵說話，X 跳，按住 V 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。': 'Arrow keys to walk, Space to talk, X to jump, hold V to sneak. Your goal is at the bottom of the screen and the yellow arrow points the way.',
   '從臥室出發！走到大門出門': 'Start from the bedroom! Head for the front door',
   '這邊以後再開放，先在 Lorimer St 和 Skillman Ave 逛逛吧': 'This area opens later — explore Lorimer St and Skillman Ave for now',
   '跳上去了！老鼠抓不到你': "Up you go! The rats can't reach you here",
@@ -267,7 +267,7 @@ const EN = {
   "（小聲）小姆，趁現在！": "(whispering) Xiaomu, now!",
   "左邊樓梯下二樓 → 右邊樓梯下一樓，避開巡邏的老鼠，悄悄走到三花貓旁邊": "Left stairs down to 2F → right stairs down to 1F, avoid the patrolling rats and sneak to the calicos",
   "一樓有巡邏的老鼠：按住「潛行」壓低身子走": "Rats are patrolling the ground floor: hold \"Sneak\" to keep low",
-  "一樓有巡邏的老鼠：按住 Shift 壓低身子走": "Rats are patrolling the ground floor: hold Shift to keep low",
+  "一樓有巡邏的老鼠：按住 V 壓低身子走": "Rats are patrolling the ground floor: hold V to keep low",
   "吱——！追！": "Squeeeak! After them!",
   "胖橘用他巨大的身體把門關上，再推來一塊大石頭堵住。": "Ginger slams the door shut with his big body and shoves a huge rock against it.",
   "……幹得好，胖子。": "...Nice work, big guy.",
@@ -295,7 +295,7 @@ const EN = {
   "老闆留下的盆栽，一百年後長成了大樹，根都快把花盆撐破了。": "The boss's potted plants grew into trees over a hundred years — the roots are about to burst the pots.",
   "吱？！": "Squeak?!",
   "被巡邏的老鼠發現了！按住「潛行」壓低身子再試一次": "A patrolling rat spotted you! Hold \"Sneak\" to keep low and try again",
-  "被巡邏的老鼠發現了！按住 Shift 壓低身子再試一次": "A patrolling rat spotted you! Hold Shift to keep low and try again",
+  "被巡邏的老鼠發現了！按住 V 壓低身子再試一次": "A patrolling rat spotted you! Hold V to keep low and try again",
   "屋頂": "Rooftop",
   "頂樓": "Rooftop",
   "上頂樓": "Go up to the roof",
@@ -1667,7 +1667,7 @@ function buildHome() {
   const B = (L0, z0, w, d, h, col, y0 = 0, plat, float) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ft(w), ft(h), ft(d)), typeof col === 'string' ? M(col) : col);
     m.position.set(hxl(L0 + w / 2), ft(y0 + h / 2), ft(z0 + d / 2)); m.castShadow = m.receiveShadow = true; g.add(m);
-    if (plat) HPL.push({ x0: hxl(L0 + w), x1: hxl(L0), z0: ft(z0), z1: ft(z0 + d), h: ft(y0 + h), float: !!float });
+    if (plat) { HPL.push({ x0: hxl(L0 + w), x1: hxl(L0), z0: ft(z0), z1: ft(z0 + d), h: ft(y0 + h), float: !!float }); m.userData.plat = true; }
     return m;
   };
   const C = (L, z, r, h, col, y0 = 0, seg = 16, r2) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(ft(r2 ?? r), ft(r), ft(h), seg), M(col)); m.position.set(hxl(L), ft(y0 + h / 2), ft(z)); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
@@ -1689,11 +1689,9 @@ function buildHome() {
   // 前面（電視、廚房這一側）的白牆：切到矮矮的，才看得到屋裡
   B(0, 19.75, HL0, .3, 3, wall); B(0, 19.7, HL0, .4, .15, trim, 3);
   // 會自己降下來的牆：小貓走到牆後面時降成矮牆，才看得到牠；離開就升回到天花板（兩間臥室中間、浴室和走廊中間）
-  HOME.dyn = [];
-  const DW = (L0, z0, w, d, when, lintel) => {
-    const m = lintel ? B(L0, z0, w, d, 2, wall, 7) : B(L0, z0, w, d, 9, wall);
-    HOME.dyn.push({ m, when, lintel, cur: 9, cap: lintel ? null : B(L0, z0 - .05, w, d + .1, .15, trim, 9) });
-  };
+  const DW = (L0, z0, w, d, when, lintel) => lintel ? B(L0, z0, w, d, 2, wall, 7) : B(L0, z0, w, d, 9, wall);   // 浴室、兩間臥室中間的牆
+
+  const winI0 = g.children.length;
   { // 臨街的大窗：黑框格子窗，捲簾收在上面，看得到外面的街景和秋天的樹
     const z0 = -STUDY + .2, z1 = 19.6, zl = z1 - z0;
     B(-.5, z0 - .7, .5, zl + 1.2, 2.2, wallS); B(-.5, z0 - .7, .5, zl + 1.2, .5, wallS, 8.5);
@@ -1727,6 +1725,7 @@ function buildHome() {
       }
     }
   }
+  const winI1 = g.children.length;
   for (const z of [4.5, 14.75]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(ft(4.5), ft(5)), M('#bcd4e0')); m.rotation.y = Math.PI / 2; m.position.set(.02, ft(5), ft(z)); g.add(m); B(HL0 - .15, z - 2.4, .15, 4.8, .2, '#1b1b1b', 2.4); B(HL0 - .15, z - 2.4, .15, 4.8, .2, '#1b1b1b', 7.4); B(HL0 - .2, z - 2.25, .2, 4.5, .9, '#eeeae4', 6.5); }   // 兩間臥室的窗（捲簾拉下一半）
 
   // ===== 客廳（照片：面向窗戶時，電視在右手邊、書房角落在左手邊）=====
@@ -1842,7 +1841,7 @@ function buildHome() {
   B(27.4, 17.8, 8, 1.95, 2.4, walnut, 0, true); B(27.4, 17.8, 8, 1.95, .2, top, 2.4);                               // 靠前牆的流理台
   B(31.2, 18.1, 2, 1.1, .05, '#1a1a1c', 2.6); for (const L of [31.7, 32.7]) C(L, 18.6, .28, .03, '#3a3a40', 2.65);   // 電爐（在 U 型裡面，前面站得到人）
   B(33.4, 12, 2, 5.8, 2.4, walnut, 0, true); B(33.4, 12, 2, 5.8, .2, top, 2.4);                                     // 盡頭牆的流理台
-  B(34.4, 12, 1, 4.6, 2.8, walnut, 4.6); B(33.8, 12.6, 1.3, 1.7, .9, '#2a2a2a', 2.6); B(33.75, 12.8, .05, 1.1, .6, '#5a6a72', 2.75);   // 吊櫃、微波爐
+  B(34.4, 12, 1, 4.6, 2.8, walnut, 4.6).userData.hang = true; B(33.8, 12.6, 1.3, 1.7, .9, '#2a2a2a', 2.6); B(33.75, 12.8, .05, 1.1, .6, '#5a6a72', 2.75);   // 吊櫃、微波爐
   C(34.2, 15.8, .45, .6, '#e8e8e4', 2.6);                                                                            // 電鍋
   B(33.4, 9.4, 2, 2.6, 8.4, walnut, 0, true); for (const z of [10.5, 10.8]) B(33.32, z, .08, .08, 1.6, '#c9c9c9', 3.3);   // 高高的冰箱櫃
   B(27.8, 12, 2.4, 5.8, 2.45, walnut, 0, true); B(27.7, 11.7, 2.6, 6.1, .2, top, 2.45); B(27.7, 11.7, 2.6, .25, 2.45, top);   // 中島（尾端是白色瀑布邊）
@@ -1893,7 +1892,7 @@ function buildHome() {
   B(67.2, 1.4, .8, 6.2, 2.6, '#8f8f8a', 0, true); for (const z of [1.1, 7.6]) B(65.6, z, 2.4, .3, 1.9, '#b08850', 0, true);   // 椅背、木頭扶手
   S(66.95, 6.2, 2, .25, .6, .6, '#e3a456'); S(66.7, 6.05, 2.15, .05, .07, .07, '#4a8fd0'); S(66.7, 6.35, 2.15, .05, .07, .07, '#4a8fd0'); B(66.65, 5.9, .1, .6, .1, '#d93030', 1.8);   // 薑餅人抱枕
   B(59, 6.95, 4.6, 2, .2, '#d0a46c', 2.4, true, true); for (const L of [59.1, 63.4]) B(L, 7.05, .2, 1.8, 2.4, '#f4f4f0');   // 書桌（沿著跟主臥室中間的牆）
-  B(59.9, 8.4, 2.8, .2, 1.3, '#141414', 2.9); B(60.05, 8.37, 2.5, .03, 1.1, '#17222e', 3); B(61.2, 8.55, .2, .3, .5, '#222', 2.6);   // 曲面螢幕
+  B(59.9, 8.4, 2.8, .2, 1.3, '#141414', 2.9).userData.keep = true; B(60.05, 8.37, 2.5, .03, 1.1, '#17222e', 3).userData.keep = true; B(61.2, 8.55, .2, .3, .5, '#222', 2.6);   // 曲面螢幕
   B(60.4, 7.3, 1.4, .5, .06, '#222', 2.62); B(62.3, 7.1, .8, 1.6, 1.7, '#1a1a1a'); B(62.35, 7.05, .7, .03, 1.4, '#3ff2ff', .15);   // 鍵盤、電腦主機
   C(61.2, 5.9, .75, .25, '#1f2228', 1.4, 12); C(61.2, 5.9, .07, 1.4, '#111', 0, 6); B(60.4, 5.1, 1.6, .4, 1.8, '#2a2e36', 1.7);   // 黑色辦公椅
   HPL.push({ x0: hxl(61.95), x1: hxl(60.45), z0: ft(5.15), z1: ft(6.65), h: ft(1.65) });
@@ -1909,6 +1908,38 @@ function buildHome() {
   }
   // 室內暖色的燈
   for (const [L, z, col, k] of [[9.5, 10, '#ffc880', 6], [7, -5, '#ffd8a0', 5], [22, 9, '#ffd8a0', 5], [31, 14, '#ffd8a0', 6], [42, 4, '#ffe0b0', 4], [41, 14, '#f0f4ff', 4], [59, 14.5, '#ffd090', 6], [59, 4.5, '#ffd8a0', 5]]) { const l = new THREE.PointLight(col, k * 1.6, 20, 1.6); l.position.set(hxl(L), ft(7), ft(z)); g.add(l); }
+  // 牆會跟著鏡頭降下來：到天花板的牆，只要擋在鏡頭和小貓中間，就降成 3 英尺的矮牆（牆上掛的東西先藏起來）
+  HOME.walls = [];
+  { const lines = new Map(), bb = new THREE.Box3();
+    for (const m of g.children.slice()) {
+      if (!m.isMesh || (m.material !== wall && m.material !== wallS) || m.geometry.type !== 'BoxGeometry') continue;
+      const { width: w, height: h, depth: d } = m.geometry.parameters;
+      const full = Math.abs(h - ft(9)) < 1e-4, lint = Math.abs(h - ft(2)) < 1e-4 && Math.abs(m.position.y - ft(8)) < 1e-4;
+      if (!full && !lint) continue;
+      const alongZ = d > w, pos = alongZ ? HL0 - m.position.x / HS : m.position.z / HS, c = alongZ ? m.position.z / HS : HL0 - m.position.x / HS, half = (alongZ ? d : w) / HS / 2;
+      const key = (alongZ ? 'L' : 'z') + Math.round(pos * 4);
+      let ln = lines.get(key); if (!ln) { ln = { alongZ, pos, a: 1e9, b: -1e9, cur: 9, walls: [], att: [] }; lines.set(key, ln); HOME.walls.push(ln); }
+      ln.a = Math.min(ln.a, c - half); ln.b = Math.max(ln.b, c + half);
+      let cap = null; if (full) { cap = new THREE.Mesh(new THREE.BoxGeometry(w + ft(.1), ft(.15), d + ft(.1)), M(trim)); cap.position.copy(m.position); cap.visible = false; g.add(cap); }
+      ln.walls.push({ m, lint, cap });
+    }
+    const box = m => { m.updateMatrix(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); return bb.copy(m.geometry.boundingBox).applyMatrix4(m.matrix); };
+    for (const ln of HOME.walls) {
+      const wx = hxl(ln.pos), wz = ft(ln.pos);
+      for (const m of g.children) {
+        if (!m.isMesh || m.material === wall || m.material === wallS || m.userData.plat || m.userData.keep || ln.walls.some(w => w.cap === m)) continue;
+        const b = box(m), tall = b.max.y - b.min.y > .02, plane = m.geometry.type === 'PlaneGeometry';
+        const [n0, n1, s0, s1] = ln.alongZ ? [b.min.x, b.max.x, b.min.z / HS, b.max.z / HS] : [b.min.z, b.max.z, HL0 - b.max.x / HS, HL0 - b.min.x / HS];
+        const w0 = ln.alongZ ? wx : wz;
+        if (n0 < w0 - ft(1.3) || n1 > w0 + ft(1.3) || s0 < ln.a - .5 || s1 > ln.b + .5 || !tall) continue;
+        if (m.userData.hang || (n1 - n0 < ft(.55) && (b.min.y > ft(2.7) || plane))) ln.att.push(m);
+      }
+    }
+    // 臨街的大窗（和窗外的樹）：鏡頭轉到街上那一側時，3 英尺以上的部分藏起來
+    const win = { alongZ: true, pos: 0, a: -9.5, b: 20, cur: 9, walls: [], att: [] };
+    for (const m of g.children.slice(winI0, winI1)) if (m.isMesh && box(m).max.y > ft(3.2)) win.att.push(m);
+    HOME.walls.push(win);
+  }
   const apt = new THREE.Group(); for (const m of g.children.slice()) apt.add(m); g.add(apt);   // 屋內和頂樓分開，在頂樓時看不到遠處的屋內
   buildRoof(g);
   const roofG = new THREE.Group(); for (const m of g.children.slice()) if (m !== apt) roofG.add(m); g.add(roofG);
@@ -1942,7 +1973,8 @@ function exitHome() {
 const SPEAKER_COLOR = { '羅傑': '#2e3548', '小乖': '#9a6a48', '小姆': '#3d8ff0', '阿福': '#555', '胖橘': '#e48f2a', '三花貓': '#d4577f', '三花貓2': '#d4577f', '牛牛': '#1d1d1d', '小黑': '#333', '虎斑': '#8a6230', '咪咪': '#777', '老鼠': '#7d3c98', '阿罵': '#8e5aa8', '旁白': '#8a7a6a', '提示': '#2e8b57' };
 const near = (l, dx, dd = .6) => ({ s: l.s, x: Math.max(1, Math.min(l.s.len - 1, l.x + dx)), d: l.d + dd });
 let stage = 0, invuln = 0;
-const sneaking = () => !!(keys.ShiftLeft || keys.ShiftRight);
+const sneaking = () => !!keys.KeyV;                                  // 按住 V：潛行
+const running = () => !!(keys.ShiftLeft || keys.ShiftRight) && !sneaking();   // 按住 Shift：跑步
 
 // 老鼠（紐約地鐵鼠：比一般老鼠大三、四倍）
 class Rat3D {
@@ -2050,7 +2082,7 @@ const NPCS = [
   { name: '阿罵', look: AMA, at: near(L.ju, 3.2, .2), show: () => true,
     talk: () => say(stage >= 2 ? [['阿罵', '胖橘啊～魚蒸好了要早點回來吃喔！']] : [['阿罵', '哎呀，這不是隔壁的布偶貓嗎？我家胖橘又在睡懶覺了。'], ['阿罵', '今天阿罵要蒸一條魚給他吃呢。']]) },
   { name: '咪咪', pal: 'mimi', at: L.bodega, show: () => true,
-    talk: () => say([['咪咪', '我是這間雜貨店的店貓。老鼠在 Metropolitan Ave 一帶來回巡邏，被看到就會被趕回來。'], ['咪咪', `偷偷告訴你：${TOUCH ? '按住「潛行」' : '按住 Shift'}壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。`]]) },
+    talk: () => say([['咪咪', '我是這間雜貨店的店貓。老鼠在 Metropolitan Ave 一帶來回巡邏，被看到就會被趕回來。'], ['咪咪', `偷偷告訴你：${TOUCH ? '按住「潛行」' : '按住 V '}壓低身子走，牠們就很難發現你。也可以跳上垃圾箱、木箱躲起來。`]]) },
   { name: '咖啡店店員', look: BARISTA, at: L.cafe, show: () => true,
     talk: () => say([['咖啡店店員', `又是那隻${player.pal === 'mu' ? '布偶貓' : '斑點貓'}……今天怎麼在外面亂晃？主人知道嗎？`]]) },
   { name: '小黑', pal: 'hei', at: L.hei, show: () => true,
@@ -2097,7 +2129,7 @@ function updateFollowers(dt, list, getTrail) {
     const tp = k >= 0 ? tr[k] : tr[0] || [player.x, player.y, player.h];
     const dx = tp[0] - f.x, dy = tp[1] - f.y, d = Math.hypot(dx, dy);
     f.moving = d > .25;
-    if (f.moving) { const sp = Math.min(d, SPEED * 1.15 * dt * (d > 4 ? 1.6 : 1)); f.x += dx / d * sp; f.y += dy / d * sp; f.ang = turnTo(f.ang, angOf(dx, dy), Math.min(1, dt * 10)); }
+    if (f.moving) { const sp = Math.min(d, SPEED * 1.15 * dt * (d > 4 ? 2 : 1)); f.x += dx / d * sp; f.y += dy / d * sp; f.ang = turnTo(f.ang, angOf(dx, dy), Math.min(1, dt * 10)); }
     f.h += ((tp[2] || 0) - f.h) * Math.min(1, dt * 8);
   });
 }
@@ -2175,7 +2207,7 @@ function homeScene() {
     ['旁白', '一陣沉默。要找到牛牛，就得往南穿越 Metropolitan Ave——而那裡被老鼠嚴密看守著。'],
     ['阿福', '我去吧！我以前見過的大風大浪可多了，這點小事難不倒我。'],
     ['旁白', '—— 現在由你操作阿福 ——'],
-    ['提示', `從頂樓的 EXIT 門下樓、再從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時${TOUCH ? '按住「潛行」' : '按住 Shift 潛行'}，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。`],
+    ['提示', `從頂樓的 EXIT 門下樓、再從大門出去，往西走到 Lorimer St 路口，再沿著 Lorimer St 往南。靠近 Metropolitan Ave 時${TOUCH ? '按住「潛行」' : '按住 V 潛行'}，看準老鼠巡邏的空檔！也可以跳上垃圾箱、木箱、郵筒躲老鼠。`],
   ], () => {
     stage = 4; clearFollowers();
     setPlayerPal('fu'); player.name = '阿福';
@@ -2567,7 +2599,7 @@ function* facScript() {
   for (const s of FAC.sentries) { s.vis = true; s.path = []; }
   FAC.phase = 'sneak'; FAC.cine = false; FAC.control = true;
   FAC.obj = '左邊樓梯下二樓 → 右邊樓梯下一樓，避開巡邏的老鼠，悄悄走到三花貓旁邊'; FAC.target = [22.6, 10, 0];
-  toast(TOUCH ? '一樓有巡邏的老鼠：按住「潛行」壓低身子走' : '一樓有巡邏的老鼠：按住 Shift 壓低身子走');
+  toast(TOUCH ? '一樓有巡邏的老鼠：按住「潛行」壓低身子走' : '一樓有巡邏的老鼠：按住 V 壓低身子走');
   yield () => flOf(mu.h) === 0 && Math.hypot(mu.x - 22.6, mu.z - 10) < 2.6;
   FAC.control = false; FAC.target = null;
   yield talk([['小姆', '（小聲）快跟我走，上面有秘密通道！'], ['三花貓', '拜託你們了……這幾個月老鼠一直攻擊我們，我們是最後的兩隻貓了。']]);
@@ -2748,7 +2780,7 @@ function facUpdate(dt) {
     if (FAC.control && !dlg && flOf(mu.h) === 0 && FAC.caughtT <= 0) for (const r of FAC.sentries) {
       if (Math.hypot(r.x - mu.x, r.z - mu.z) < (sneaking() ? 1.2 : 3.2)) {
         FAC.caughtT = 2; bark(r, '吱？！', 1.6); shake(.4);
-        toast(TOUCH ? '被巡邏的老鼠發現了！按住「潛行」壓低身子再試一次' : '被巡邏的老鼠發現了！按住 Shift 壓低身子再試一次');
+        toast(TOUCH ? '被巡邏的老鼠發現了！按住「潛行」壓低身子再試一次' : '被巡邏的老鼠發現了！按住 V 壓低身子再試一次');
         player.x = FX + 15.8; player.y = FZ + 1.6; player.h = 0; mu.x = 15.8; mu.z = 1.6; mu.h = 0;
         break;
       }
@@ -2890,7 +2922,7 @@ const MOUSE = { go: null, down: false, rd: null, ring: null };
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return;
     if (MOUSE.down && canWalk() && !dlg && !(MOUSE.go && MOUSE.go.act)) setGo(e, false);
-    if (MOUSE.rd) { const dx = e.clientX - MOUSE.rd.x; MOUSE.rd.x = e.clientX; MOUSE.rd.moved += Math.abs(dx); if (!HOME.on || onRoof()) cam.base -= dx * .006; }
+    if (MOUSE.rd) { const dx = e.clientX - MOUSE.rd.x; MOUSE.rd.x = e.clientX; MOUSE.rd.moved += Math.abs(dx); cam.base -= dx * .006; }
   });
   addEventListener('pointerup', e => {
     if (e.pointerType !== 'mouse') return;
@@ -2927,7 +2959,7 @@ if (TOUCH) {
   };
   hold('bU', 'ArrowUp'); hold('bD', 'ArrowDown'); hold('bL', 'ArrowLeft'); hold('bR', 'ArrowRight');
   const tap = (id, fn) => document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); if (started) fn(); });
-  hold('bS', 'ShiftLeft');
+  hold('bS', 'KeyV');
   tap('bA', action); tap('bJ', () => { if (!dlg) startJump(); }); tap('bQ', () => rotate(1)); tap('bE', () => rotate(-1)); tap('bZi', () => zoomBy(1 / 1.3)); tap('bZo', () => zoomBy(1.3));
 }
 document.getElementById('dlg').addEventListener('pointerdown', e => { e.preventDefault(); action(); });
@@ -2940,7 +2972,7 @@ const INTRO = [
   ['旁白', '▶ 影片回放 — 上午 10:00　Skillman Ave'],
   ['小姆', '（威廉斯堡教堂的十點鐘聲……這是出門的暗號！）'],
   ['小姆', '（從臥室的貓抓碗裡跳出來）走到餐廳旁的黑色大門，勾住門把、按下不鎖門的按鈕……先去對面叫阿福！'],
-  ['提示', TOUCH ? '左下的方向鍵走路，A 說話，跳：跳上垃圾箱，潛行：壓低身子走。畫面下方是現在的目標，黃色箭頭指著要去的地方。' : '方向鍵走路，空白鍵說話，X 跳，按住 Shift 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。'],
+  ['提示', TOUCH ? '左下的方向鍵走路，A 說話，跳：跳上垃圾箱，潛行：壓低身子走。畫面下方是現在的目標，黃色箭頭指著要去的地方。' : '方向鍵走路，空白鍵說話，X 跳，按住 V 潛行。畫面下方是現在的目標，黃色箭頭指著要去的地方。'],
 ];
 document.querySelectorAll('#langSel button').forEach(b => { b.classList.toggle('on', b.dataset.l === LANG); b.addEventListener('click', () => { if (b.dataset.l !== LANG) setLang(b.dataset.l); }); });
 document.getElementById('bLang').addEventListener('click', e => {
@@ -2954,7 +2986,7 @@ if (LANG === 'en') {
   card.querySelector('h1').textContent = "Xiaomu's Williamsburg Adventure";
   card.querySelectorAll('p')[0].innerHTML = '<b>Chapter 1: The Secret Base</b>';
   card.querySelectorAll('p')[1].innerHTML = 'Wearing the pet camera her humans bought, Xiaomu sneaks out while they are at work...<br>Gather your friends Afu and Ginger and head to the old factory at the end of Skillman Ave.'.replace('her humans', 'his humans');
-  if (!TOUCH) document.getElementById('keys').innerHTML = 'Arrow keys / WASD: walk (↑N ↓S ←W →E at first; turns with the camera)<br>Space / Enter: talk<br>X / J: jump (onto dumpsters, crates, mailboxes)　Hold Shift: sneak<br>Q / E: rotate camera 90°　　Mouse wheel, Z / C or + / −: zoom<br>P: sharp / pixel look<br>🖱 Mouse: left-click to walk there (click a cat or object to go talk / look), right-drag to turn the camera, right-click to jump';
+  if (!TOUCH) document.getElementById('keys').innerHTML = 'Arrow keys / WASD: walk (↑N ↓S ←W →E at first; turns with the camera)<br>Space / Enter: talk<br>X / J: jump (onto dumpsters, crates, mailboxes)　Hold Shift: run　Hold V: sneak<br>Q / E: rotate camera 90°　　Mouse wheel, Z / C or + / −: zoom<br>P: sharp / pixel look<br>🖱 Mouse: left-click to walk there (click a cat or object to go talk / look), right-drag to turn the camera, right-click to jump';
   document.getElementById('go').textContent = 'Start';
   card.querySelector('a').textContent = 'Original 2D version (full map)';
   for (const [id, t] of [['bJ', 'Jump'], ['bS', 'Sneak'], ['bZi', '＋'], ['bZo', '－']]) document.getElementById(id).textContent = t;
@@ -3033,7 +3065,7 @@ function update(dt) {
     const rx = Math.cos(cam.base), ry = -Math.sin(cam.base), fx = -Math.sin(cam.base), fy = -Math.cos(cam.base);
     if (mgo) [mx, my] = mgo;
     else { mx = rx * kx - fx * ky; my = ry * kx - fy * ky; const l = Math.hypot(mx, my); mx /= l; my /= l; }
-    const sp = SPEED * (j && j.ph === 'land' ? .4 : 1) * (sneaking() ? .45 : 1) * (FAC.on ? .8 : HOME.on ? 1.15 : 1);
+    const sp = SPEED * (j && j.ph === 'land' ? .4 : 1) * (sneaking() ? .45 : running() ? 1.75 : 1) * (FAC.on ? .8 : HOME.on ? 1.15 : 1);
     if (!tryMove(player.x + mx * sp * dt, player.y + my * sp * dt) && !FAC.on && !HOME.on && player.t - lastWall > 2.5 && !allowed(player.x + mx * 2, player.y + my * 2)) { lastWall = player.t; toast('這邊以後再開放，先在 Lorimer St 和 Skillman Ave 逛逛吧'); }
     player.angT = angOf(mx, my);
   }
@@ -3113,12 +3145,16 @@ function update(dt) {
     }
   }
   if (HOME.on) { const sky = onRoof(); if (HOME.sky !== sky) { HOME.sky = sky; window.__farGround.visible = !sky; HOME.apt.visible = !sky; HOME.roofG.visible = sky; cam.pitch = sky ? .5 : .78; scene.background = sky ? skyTex() : new THREE.Color('#3a2c22'); scene.fog.color.set(sky ? '#d6e8f4' : '#3a2c22'); } }
-  if (HOME.on && HOME.dyn && !onRoof()) {   // 小貓走到牆後面，牆就降成矮牆；離開就升回去
-    const L = HL0 - (player.x - HX) / HS, zf = (player.y - HZ) / HS, k = Math.min(1, dt * 6);
-    for (const d of HOME.dyn) {
-      d.cur += ((d.when(L, zf) ? 2.6 : 9) - d.cur) * k;
-      if (d.lintel) d.m.visible = d.cur > 8.6;
-      else { d.m.scale.y = d.cur / 9; d.m.position.y = ft(d.cur / 2); d.cap.position.y = ft(d.cur + .075); }
+  if (HOME.on && HOME.walls && !onRoof()) {   // 擋在鏡頭和小貓中間的牆降成矮牆，沒擋住就升回去
+    const C = camera.position, Lp = HL0 - (player.x - HX) / HS, zp = (player.y - HZ) / HS, Lc = HL0 - (C.x - HX) / HS, zc = (C.z - HZ) / HS, k = Math.min(1, dt * 6);
+    for (const ln of HOME.walls) {
+      const [p0, p1, q0, q1] = ln.alongZ ? [Lp, Lc, zp, zc] : [zp, zc, Lp, Lc];
+      let cross = false;
+      if ((p0 - ln.pos) * (p1 - ln.pos) < 0) { const qi = q0 + (q1 - q0) * (ln.pos - p0) / (p1 - p0); cross = qi > ln.a - 1.5 && qi < ln.b + 1.5; }
+      ln.cur += ((cross ? 3 : 9) - ln.cur) * k;
+      const up = ln.cur > 8.6;
+      for (const w of ln.walls) { if (w.lint) w.m.visible = up; else { w.m.scale.y = ln.cur / 9; w.m.position.y = ft(ln.cur / 2); w.cap.visible = !up; w.cap.position.y = ft(ln.cur + .075); } }
+      for (const m of ln.att) m.visible = up;
     }
   }
   if (HOME.on && HOME.umb && HOME.umb.on) {   // 小貓走到傘下面時，傘面變透明，才看得到自己
@@ -3185,7 +3221,7 @@ function render() {
 
   const far = FAC.on ? 140 : 400; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   if (FAC.on) facRender();
-  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2 && !(player.scratchT > 0), jump: player.jump, vz: player.vz, speed: 1, sneak: sneaking(), scratch: player.scratchT > 0, idle: player.idle, idleCyc: PLAYER_IDLE }); pCat.place(player.x, player.y, player.h, player.g); }
+  else { pCat.ang = player.ang; pCat.pose(DT, { moving: player.moving, sit: player.idle > 1.2 && !(player.scratchT > 0), jump: player.jump, vz: player.vz, speed: running() && player.moving ? 1.6 : 1, sneak: sneaking(), scratch: player.scratchT > 0, idle: player.idle, idleCyc: PLAYER_IDLE }); pCat.place(player.x, player.y, player.h, player.g); }
   for (const n of NPCS) {
     if (FAC.on || !n.show() || !visible(n.x, n.y)) { n.body.hide(); continue; }
     n.body.ang = n.ang;
