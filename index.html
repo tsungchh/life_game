@@ -17,7 +17,7 @@
   .chip { position: fixed; background: rgba(58,34,20,.85); color: #fff3d6; border-radius: 8px; padding: 4px 9px; font-size: 14px; font-weight: bold; white-space: nowrap; pointer-events: none; }
   #info { left: calc(10px + env(safe-area-inset-left)); top: 10px; line-height: 1.45; font-weight: normal; }
   #info b { font-size: 16px; }
-  #prompt { transform: translate(-50%, -100%); display: none; background: rgba(255,246,224,.95); color: #5a3a28; border: 2px solid #5a3a28; }
+  #prompt { transform: translate(-50%, -100%); display: none; pointer-events: auto; cursor: pointer; background: rgba(255,246,224,.95); color: #5a3a28; border: 2px solid #5a3a28; }
   #toast { left: 50%; top: 18%; transform: translateX(-50%); display: none; font-size: 16px; }
   #mini { position: fixed; right: calc(10px + env(safe-area-inset-right)); top: 10px; width: 132px; height: 200px; border-radius: 10px; background: rgba(250,240,220,.85); border: 2px solid rgba(90,58,40,.7); }
   #cap { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); max-width: min(680px, 70vw); text-align: center; background: rgba(40,24,14,.82); color: #fff3d6; border-radius: 10px; padding: 8px 16px; font-size: 16px; line-height: 1.5; opacity: 0; transition: opacity .4s; pointer-events: none; }
@@ -82,7 +82,7 @@
     方向鍵 / WASD：走路（一開始 ↑北 ↓南 ←西 →東，轉鏡頭後跟著轉）<br>
     空白鍵 / Enter：說話<br>
     X / J：跳（可以跳上垃圾箱、木箱、郵筒）　按住 Shift：潛行<br>
-    Q / E：鏡頭轉 90 度　　滑鼠滾輪、Z / C 或 + / −：拉近拉遠<br>P：清晰 / 像素感畫面
+    Q / E：鏡頭轉 90 度　　滑鼠滾輪、Z / C 或 + / −：拉近拉遠<br>P：清晰 / 像素感畫面<br>🖱 滑鼠：左鍵點哪裡走到哪裡（點人或東西會走過去說話）、右鍵拖曳轉鏡頭、右鍵點一下跳
   </div><br>
   <div id="langSel"><button data-l="zh">繁體中文</button><button data-l="en">English</button></div>
   <button id="go">開始</button>
@@ -2855,6 +2855,51 @@ addEventListener('wheel', e => { if (started) { e.preventDefault(); zoomBy(Math.
   const up = e => { pts.delete(e.pointerId); d0 = 0; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
+// 滑鼠：左鍵點哪裡就走過去（按住會一直跟著游標）；點到人或可以調查的東西，走到旁邊會自己說話/調查
+//       右鍵拖曳：轉鏡頭；右鍵點一下：跳；滾輪：拉近拉遠
+const MOUSE = { go: null, down: false, rd: null, ring: null };
+{
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  const ground = e => {   // 游標指到的地板（小貓腳下那個高度）
+    const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, camera); pl.constant = -player.h;
+    return ray.ray.intersectPlane(pl, hit) ? [hit.x, hit.z] : null;
+  };
+  const thingAt = (x, y, e) => {   // 點到的人或東西（看螢幕上離游標多近）
+    const r = cv.getBoundingClientRect(), V = new THREE.Vector3(); let best = null, bd = 46;
+    const test = (px, py, h, ref) => { V.set(px, h + .6, py).project(camera); const d = Math.hypot((V.x + 1) / 2 * r.width + r.left - e.clientX, (1 - V.y) / 2 * r.height + r.top - e.clientY); if (V.z < 1 && d < bd) { bd = d; best = { x: px, y: py, ref }; } };
+    if (!FAC.on) { for (const n of NPCS) if (n.show()) test(n.x, n.y, n.h, n); for (const sp of SPOTS) if (sp.show()) { const q = sp.pos(); test(q[0], q[1], 0, sp); } }
+    return best;
+  };
+  const canWalk = () => started && !INTRO_ON && !(FAC.on && !FAC.control);
+  const setGo = (e, first) => {
+    const q = ground(e); if (!q) return;
+    const t = first ? thingAt(q[0], q[1], e) : null;
+    MOUSE.go = t ? { x: t.x, y: t.y, act: true } : { x: q[0], y: q[1], act: false };
+    MOUSE.best = 1e9; MOUSE.stuck = 0;
+  };
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || !started) return;
+    if (e.button === 0) {
+      if (dlg) { action(); return; }   // 對話中：點一下下一句
+      if (!canWalk()) return;
+      MOUSE.down = true; setGo(e, true);
+    } else if (e.button === 2) MOUSE.rd = { x: e.clientX, moved: 0 };
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    if (MOUSE.down && canWalk() && !dlg && !(MOUSE.go && MOUSE.go.act)) setGo(e, false);
+    if (MOUSE.rd) { const dx = e.clientX - MOUSE.rd.x; MOUSE.rd.x = e.clientX; MOUSE.rd.moved += Math.abs(dx); if (!HOME.on || onRoof()) cam.base -= dx * .006; }
+  });
+  addEventListener('pointerup', e => {
+    if (e.pointerType !== 'mouse') return;
+    if (e.button === 0) MOUSE.down = false;
+    if (e.button === 2 && MOUSE.rd) { if (MOUSE.rd.moved < 6 && !dlg && started) startJump(); MOUSE.rd = null; }
+  });
+  promptEl0().addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); action(); });   // 提示泡泡也可以直接點
+}
+function promptEl0() { return document.getElementById('prompt'); }
 // 手機：左上角由上往下排（位置 → 目標 → 縮放 → 語言），右邊留給小地圖
 function layoutTouchHud() {
   const miniW = mini.style.display === 'none' ? 0 : 150;
@@ -2909,7 +2954,7 @@ if (LANG === 'en') {
   card.querySelector('h1').textContent = "Xiaomu's Williamsburg Adventure";
   card.querySelectorAll('p')[0].innerHTML = '<b>Chapter 1: The Secret Base</b>';
   card.querySelectorAll('p')[1].innerHTML = 'Wearing the pet camera her humans bought, Xiaomu sneaks out while they are at work...<br>Gather your friends Afu and Ginger and head to the old factory at the end of Skillman Ave.'.replace('her humans', 'his humans');
-  if (!TOUCH) document.getElementById('keys').innerHTML = 'Arrow keys / WASD: walk (↑N ↓S ←W →E at first; turns with the camera)<br>Space / Enter: talk<br>X / J: jump (onto dumpsters, crates, mailboxes)　Hold Shift: sneak<br>Q / E: rotate camera 90°　　Mouse wheel, Z / C or + / −: zoom<br>P: sharp / pixel look';
+  if (!TOUCH) document.getElementById('keys').innerHTML = 'Arrow keys / WASD: walk (↑N ↓S ←W →E at first; turns with the camera)<br>Space / Enter: talk<br>X / J: jump (onto dumpsters, crates, mailboxes)　Hold Shift: sneak<br>Q / E: rotate camera 90°　　Mouse wheel, Z / C or + / −: zoom<br>P: sharp / pixel look<br>🖱 Mouse: left-click to walk there (click a cat or object to go talk / look), right-drag to turn the camera, right-click to jump';
   document.getElementById('go').textContent = 'Start';
   card.querySelector('a').textContent = 'Original 2D version (full map)';
   for (const [id, t] of [['bJ', 'Jump'], ['bS', 'Sneak'], ['bZi', '＋'], ['bZo', '－']]) document.getElementById(id).textContent = t;
@@ -2974,11 +3019,20 @@ function update(dt) {
   const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
   const ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
   const j = player.jump, charging = j && (j.ph === 'crouch' || j.ph === 'wiggle');
-  let mx = 0, my = 0;
-  if (started && !dlg && !charging && !INTRO_ON && (kx || ky) && !(FAC.on && !FAC.control)) {
+  let mx = 0, my = 0, mgo = null;
+  if (kx || ky || dlg || INTRO_ON || !started) MOUSE.go = null;   // 按方向鍵就取消滑鼠的目的地
+  else if (MOUSE.go && !charging && !(FAC.on && !FAC.control)) {
+    const G = MOUSE.go, dx = G.x - player.x, dy = G.y - player.y, d = Math.hypot(dx, dy);
+    if (d < (G.act ? 1.8 : .3)) { MOUSE.go = null; if (G.act && nearestThing()) action(); }
+    else {
+      if (d < MOUSE.best - .05) { MOUSE.best = d; MOUSE.stuck = 0; } else if ((MOUSE.stuck += dt) > .6) { MOUSE.go = null; if (G.act && nearestThing()) action(); }   // 卡住走不過去就停下來（被車子、家具擋住時，夠近就直接說話）
+      if (MOUSE.go) mgo = [dx / d, dy / d];
+    }
+  }
+  if (started && !dlg && !charging && !INTRO_ON && (kx || ky || mgo) && !(FAC.on && !FAC.control)) {
     const rx = Math.cos(cam.base), ry = -Math.sin(cam.base), fx = -Math.sin(cam.base), fy = -Math.cos(cam.base);
-    mx = rx * kx - fx * ky; my = ry * kx - fy * ky;
-    const l = Math.hypot(mx, my); mx /= l; my /= l;
+    if (mgo) [mx, my] = mgo;
+    else { mx = rx * kx - fx * ky; my = ry * kx - fy * ky; const l = Math.hypot(mx, my); mx /= l; my /= l; }
     const sp = SPEED * (j && j.ph === 'land' ? .4 : 1) * (sneaking() ? .45 : 1) * (FAC.on ? .8 : HOME.on ? 1.15 : 1);
     if (!tryMove(player.x + mx * sp * dt, player.y + my * sp * dt) && !FAC.on && !HOME.on && player.t - lastWall > 2.5 && !allowed(player.x + mx * 2, player.y + my * 2)) { lastWall = player.t; toast('這邊以後再開放，先在 Lorimer St 和 Skillman Ave 逛逛吧'); }
     player.angT = angOf(mx, my);
@@ -3122,6 +3176,9 @@ function render() {
   sun.position.set(cam.tx + SUN_OFF.x, SUN_OFF.y, cam.ty + SUN_OFF.z); sun.target.position.set(cam.tx, 0, cam.ty); sun.target.updateMatrixWorld();
   CUT.uP.value.set(player.x, player.h + (HOME.on ? .5 : 1.2), player.y); CUT.uC.value.copy(camera.position);
   updateFaders();
+  if (!MOUSE.ring) { MOUSE.ring = new THREE.Mesh(new THREE.RingGeometry(.32, .46, 24), new THREE.MeshBasicMaterial({ color: '#fff3d6', transparent: true, opacity: .85, depthWrite: false })); MOUSE.ring.rotation.x = -Math.PI / 2; scene.add(MOUSE.ring); }
+  MOUSE.ring.visible = !!MOUSE.go && !MOUSE.go.act;
+  if (MOUSE.go) { MOUSE.ring.position.set(MOUSE.go.x, player.g + .06, MOUSE.go.y); MOUSE.ring.scale.setScalar(1 + Math.sin(performance.now() / 160) * .12); }
   CUT.uK.value.set(HOME.on ? .45 : 1, HOME.on ? 1.2 : 0, HOME.on ? -.25 : -99);   // 家裡：洞小一點、離小貓近的家具不挖、比小貓腳低的不挖
   shadowMat.opacity = HOME.on ? .18 : .3;
   for (const m of FACING) m.rotation.y = cam.yaw;
@@ -3243,7 +3300,7 @@ function loop(now) {
   catch (e) { if (!loopErr) { loopErr = e; console.error(e); toast('錯誤：' + e.message); } }
 }
 requestAnimationFrame(loop);
-window.DBG = { FADERS, TREES, setUmb, setDusk, HOME_START, ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
+window.DBG = { MOUSE, FADERS, TREES, setUmb, setDusk, HOME_START, ROOF_START, ROOF_DOOR, addFollower, goRoof, homeScene, get INTRO_ON() { return INTRO_ON; }, HLEN, HOME, HX, HZ, HPL, enterHome, exitHome, HOME_DOOR_IN, FAC, FA, FX, FZ, facStart, OBJECTIVES, SPOTS, followers, RATS, get stage() { return stage; }, set stage(v) { stage = v; }, get dlg() { return dlg; }, setPlayerPal, homeDoor, factoryDoor, carPos, TREE_JU, THREE, get pCat() { return pCat; }, locPt, player, cam, update, render, L, NPCS, PERCHES, INTERS, keys, startJump, action, get started() { return started; }, set started(v) { started = v; } };
 
 </script>
 </body>
